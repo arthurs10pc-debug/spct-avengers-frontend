@@ -2624,7 +2624,7 @@ export default function App() {
   const handleSendNotesEmailNow = async (explicitEmail = null) => {
     const targetEmail = (explicitEmail || notesTargetEmail || userProfile?.email || 'sataparahetkumar@gmail.com').trim().toLowerCase();
     setIsSendingNotesEmail(true);
-    setNotesEmailFeedback(`Dispatching notes to Telegram bot, mobile push & email (${targetEmail})...`);
+    setNotesEmailFeedback(`Dispatching notes to mobile push & email (${targetEmail})...`);
     try {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 30000);
@@ -2638,7 +2638,7 @@ export default function App() {
       clearTimeout(timeoutId);
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.success) {
-        setNotesEmailFeedback(`✅ Dispatched to Telegram bot, Mobile Push & ${targetEmail}!`);
+        setNotesEmailFeedback(`✅ Dispatched to Mobile Push & ${targetEmail}!`);
       } else {
         setNotesEmailFeedback(`❌ ${data.error || data.message || 'Failed to dispatch notes'}`);
       }

@@ -291,7 +291,7 @@ export default function NotesModal({
 
         {/* Schedule Banner */}
         <div style={{ padding: '9px 14px', borderRadius: '10px', backgroundColor: 'rgba(255, 255, 255, 0.07)', border: '1px solid rgba(255, 255, 255, 0.16)', color: 'rgba(255, 255, 255, 0.9)', fontSize: '11px', fontWeight: '800', marginBottom: '16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}>
-          <span>⚡ 3x Daily Automated Delivery: <strong>08:00 AM</strong>, <strong>01:00 PM</strong>, <strong>08:30 PM IST</strong> auto-sent to your <strong>Telegram Bot (@shadow_assistant05_bot)</strong> &amp; <strong>Mobile Phone Push</strong>.</span>
+          <span>⚡ 3x Daily Automated Delivery: <strong>08:00 AM</strong>, <strong>01:00 PM</strong>, <strong>08:30 PM IST</strong> auto-sent to your <strong>Mobile Phone Push</strong> &amp; <strong>Email</strong>.</span>
           {notesEmailFeedback && (
             <span style={{ color: '#38bdf8', fontWeight: '900' }}>{notesEmailFeedback}</span>
           )}
