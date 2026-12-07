@@ -251,6 +251,18 @@ export default function TelegramQuickModal({
     }
   };
 
+  const handleMarkDoneItem = async (id) => {
+    try {
+      const res = await fetch(`${backendUrl}/api/telegram/schedule/${id}/done`, { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || 'Failed to mark Done');
+      setFeedback({ type: 'success', msg: '✅ Marked as Done & stopped!' });
+      fetchSchedules();
+    } catch (e) {
+      setFeedback({ type: 'error', msg: e.message });
+    }
+  };
+
   const handleDeleteItem = async (id) => {
     try {
       await fetch(`${backendUrl}/api/telegram/schedule/${id}`, { method: 'DELETE' });
@@ -814,12 +826,13 @@ export default function TelegramQuickModal({
 
             {listSubTab === 'telegram' ? (
               <>
-                {/* Full History Filter Bar (First to Last) */}
+                {/* Full History Filter Bar (First to Last + Dedicated Done Section) */}
                 <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                   {[
-                    { id: 'all', label: `All History (${schedules.length})` },
-                    { id: 'pending', label: `Pending (${schedules.filter(s => s.status === 'pending' || s.status === 'processing').length})` },
-                    { id: 'sent', label: `Sent (${schedules.filter(s => s.status === 'sent').length})` }
+                    { id: 'all', label: `All (${schedules.length})` },
+                    { id: 'pending', label: `Active (${schedules.filter(s => s.status === 'pending' || s.status === 'processing').length})` },
+                    { id: 'sent', label: `Sent (${schedules.filter(s => s.status === 'sent').length})` },
+                    { id: 'done', label: `✅ Done (${schedules.filter(s => s.status === 'done').length})` }
                   ].map((f) => (
                     <button
                       key={f.id}
@@ -828,9 +841,13 @@ export default function TelegramQuickModal({
                       style={{
                         padding: '5px 10px',
                         borderRadius: '999px',
-                        border: historyFilter === f.id ? '1px solid #38bdf8' : '1px solid rgba(255,255,255,0.12)',
-                        background: historyFilter === f.id ? 'rgba(56,189,248,0.18)' : 'rgba(255,255,255,0.04)',
-                        color: historyFilter === f.id ? '#bae6fd' : '#94a3b8',
+                        border: historyFilter === f.id
+                          ? `1px solid ${f.id === 'done' ? '#4ade80' : '#38bdf8'}`
+                          : '1px solid rgba(255,255,255,0.12)',
+                        background: historyFilter === f.id
+                          ? (f.id === 'done' ? 'rgba(34,197,94,0.2)' : 'rgba(56,189,248,0.18)')
+                          : 'rgba(255,255,255,0.04)',
+                        color: historyFilter === f.id ? (f.id === 'done' ? '#86efac' : '#bae6fd') : '#94a3b8',
                         fontSize: '11px',
                         fontWeight: 800,
                         cursor: 'pointer'
@@ -848,6 +865,7 @@ export default function TelegramQuickModal({
                     const filteredSchedules = schedules.filter((item) => {
                       if (historyFilter === 'pending') return item.status === 'pending' || item.status === 'processing';
                       if (historyFilter === 'sent') return item.status === 'sent';
+                      if (historyFilter === 'done') return item.status === 'done';
                       return true;
                     });
                     if (filteredSchedules.length === 0) {
@@ -894,16 +912,23 @@ export default function TelegramQuickModal({
                               style={{
                                 padding: '2px 7px',
                                 borderRadius: '999px',
-                                background: item.status === 'sent' ? 'rgba(34,197,94,0.18)' : item.status === 'failed' ? 'rgba(239,68,68,0.18)' : 'rgba(245,158,11,0.18)',
-                                color: item.status === 'sent' ? '#4ade80' : item.status === 'failed' ? '#f87171' : '#fbbf24'
+                                background: item.status === 'done' ? 'rgba(34,197,94,0.24)' : item.status === 'sent' ? 'rgba(56,189,248,0.18)' : item.status === 'failed' ? 'rgba(239,68,68,0.18)' : 'rgba(245,158,11,0.18)',
+                                color: item.status === 'done' ? '#4ade80' : item.status === 'sent' ? '#38bdf8' : item.status === 'failed' ? '#f87171' : '#fbbf24'
                               }}
                             >
-                              {item.status === 'sent' ? `✅ Sent (${item.sentCount || 1}x)` : item.status === 'failed' ? '⚠️ Failed' : `⏳ ${formatScheduleTime(item.nextRunAt)}`}
+                              {item.status === 'done'
+                                ? `✅ Done (${item.sentCount || 0}x)`
+                                : item.status === 'sent'
+                                  ? `✓ Sent (${item.sentCount || 1}x)`
+                                  : item.status === 'failed'
+                                    ? '⚠️ Failed'
+                                    : `⏳ ${formatScheduleTime(item.nextRunAt)}`}
                             </span>
                           </div>
                           <div style={{ fontSize: '10px', color: '#94a3b8', marginTop: '4px', display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
                             <span>Set: {formatScheduleTime(item.createdAt)}</span>
-                            {item.lastSentAt && <span style={{ color: '#86efac' }}>Delivered: {formatScheduleTime(item.lastSentAt)}</span>}
+                            {item.lastSentAt && <span style={{ color: '#bae6fd' }}>Sent: {formatScheduleTime(item.lastSentAt)}</span>}
+                            {item.doneAt && <span style={{ color: '#86efac' }}>Done: {formatScheduleTime(item.doneAt)}</span>}
                             {item.senderName && <span>From: {item.senderName}</span>}
                           </div>
                           {item.lastError && (
@@ -912,6 +937,25 @@ export default function TelegramQuickModal({
                         </div>
 
                         <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                          {item.status !== 'done' && (
+                            <button
+                              type="button"
+                              onClick={() => handleMarkDoneItem(item._id)}
+                              title="Mark Done & Stop Repeating"
+                              style={{
+                                padding: '6px 8px',
+                                borderRadius: '8px',
+                                border: 'none',
+                                background: 'rgba(34,197,94,0.2)',
+                                color: '#4ade80',
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center'
+                              }}
+                            >
+                              <CheckCircle2 size={13} />
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => handleSendNowItem(item._id)}
