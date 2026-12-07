@@ -849,13 +849,13 @@ export default function TelegramQuickModal({
 
             <div>
               <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 800, color: '#cbd5e1', marginBottom: '5px' }}>
-                🆔 Your Telegram Chat ID
+                🆔 Your Telegram Chat ID or @Username
               </label>
               <input
                 type="text"
                 value={chatIdInput}
                 onChange={(e) => setChatIdInput(e.target.value)}
-                placeholder="1418347247"
+                placeholder="1418347247 or @Me_shadow5"
                 style={{
                   width: '100%',
                   background: 'rgba(255,255,255,0.06)',
