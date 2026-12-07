@@ -59,6 +59,7 @@ export default function TelegramQuickModal({
   const [schedules, setSchedules] = useState([]);
   const [loadingList, setLoadingList] = useState(false);
   const [listSubTab, setListSubTab] = useState('telegram'); // 'telegram' | 'notes'
+  const [historyFilter, setHistoryFilter] = useState('all'); // 'all' | 'pending' | 'sent'
 
   useEffect(() => {
     if (draftPayload) {
@@ -241,9 +242,7 @@ export default function TelegramQuickModal({
       style={{
         position: 'fixed',
         inset: 0,
-        backgroundColor: 'rgba(5, 7, 12, 0.82)',
-        backdropFilter: 'blur(18px)',
-        WebkitBackdropFilter: 'blur(18px)',
+        backgroundColor: '#000000',
         zIndex: 320,
         display: 'flex',
         alignItems: 'center',
@@ -255,8 +254,8 @@ export default function TelegramQuickModal({
         onClick={(e) => e.stopPropagation()}
         className="modal-card tools-modal-scroll"
         style={{
-          background: 'linear-gradient(155deg, rgba(18, 24, 38, 0.98) 0%, rgba(10, 14, 23, 0.99) 100%)',
-          border: '1px solid rgba(255, 255, 255, 0.18)',
+          background: '#080b11',
+          border: '1px solid rgba(255, 255, 255, 0.16)',
           borderRadius: '22px',
           width: '100%',
           maxWidth: '540px',
@@ -662,99 +661,141 @@ export default function TelegramQuickModal({
             </div>
 
             {listSubTab === 'telegram' ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '55vh', overflowY: 'auto' }}>
-                {loadingList ? (
-                  <div style={{ textAlign: 'center', padding: '24px', color: '#94a3b8', fontSize: '12.5px' }}>Loading schedules...</div>
-                ) : schedules.length === 0 ? (
-                  <div style={{ textAlign: 'center', padding: '28px 16px', color: '#94a3b8', fontSize: '12.5px', background: 'rgba(255,255,255,0.03)', borderRadius: '14px' }}>
-                    No scheduled Telegram messages yet. Tap <strong>Camera</strong>, <strong>Upload</strong>, or <strong>Text</strong> on Keep Notes!
-                  </div>
-                ) : (
-                  schedules.map((item) => (
-                    <div
-                      key={item._id}
+              <>
+                {/* Full History Filter Bar (First to Last) */}
+                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                  {[
+                    { id: 'all', label: `All History (${schedules.length})` },
+                    { id: 'pending', label: `Pending (${schedules.filter(s => s.status === 'pending' || s.status === 'processing').length})` },
+                    { id: 'sent', label: `Sent (${schedules.filter(s => s.status === 'sent').length})` }
+                  ].map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setHistoryFilter(f.id)}
                       style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '10px',
-                        padding: '10px',
-                        borderRadius: '14px',
-                        background: 'rgba(255,255,255,0.05)',
-                        border: '1px solid rgba(255,255,255,0.1)'
+                        padding: '5px 10px',
+                        borderRadius: '999px',
+                        border: historyFilter === f.id ? '1px solid #38bdf8' : '1px solid rgba(255,255,255,0.12)',
+                        background: historyFilter === f.id ? 'rgba(56,189,248,0.18)' : 'rgba(255,255,255,0.04)',
+                        color: historyFilter === f.id ? '#bae6fd' : '#94a3b8',
+                        fontSize: '11px',
+                        fontWeight: 800,
+                        cursor: 'pointer'
                       }}
                     >
-                      {item.mediaBase64 ? (
-                        item.mediaMime?.startsWith('video/') ? (
-                          <div style={{ width: '48px', height: '48px', borderRadius: '10px', background: '#1e293b', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '18px', flexShrink: 0 }}>🎬</div>
-                        ) : (
-                          <img src={item.mediaBase64} alt="" style={{ width: '48px', height: '48px', borderRadius: '10px', objectFit: 'cover', flexShrink: 0 }} />
-                        )
-                      ) : (
-                        <div style={{ width: '48px', height: '48px', borderRadius: '10px', background: 'rgba(56,189,248,0.16)', color: '#38bdf8', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                          <FileText size={20} />
-                        </div>
-                      )}
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
 
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ fontSize: '12.5px', fontWeight: 800, color: '#ffffff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                          {item.text || item.mediaName || 'Photo / Media Item'}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '52vh', overflowY: 'auto' }}>
+                  {loadingList ? (
+                    <div style={{ textAlign: 'center', padding: '24px', color: '#94a3b8', fontSize: '12.5px' }}>Loading full history...</div>
+                  ) : (() => {
+                    const filteredSchedules = schedules.filter((item) => {
+                      if (historyFilter === 'pending') return item.status === 'pending' || item.status === 'processing';
+                      if (historyFilter === 'sent') return item.status === 'sent';
+                      return true;
+                    });
+                    if (filteredSchedules.length === 0) {
+                      return (
+                        <div style={{ textAlign: 'center', padding: '28px 16px', color: '#94a3b8', fontSize: '12.5px', background: 'rgba(255,255,255,0.03)', borderRadius: '14px' }}>
+                          No items in this view yet.
                         </div>
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '4px', fontSize: '10.5px', fontWeight: 700 }}>
-                          <span style={{ padding: '2px 7px', borderRadius: '999px', background: 'rgba(56,189,248,0.16)', color: '#38bdf8' }}>
-                            {scheduleLabels[item.scheduleType] || item.scheduleType} ({item.sendMode === 'repeat' ? 'Repeat' : '1x'})
-                          </span>
-                          <span
+                      );
+                    }
+                    return filteredSchedules.map((item, idx) => (
+                      <div
+                        key={item._id}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '10px',
+                          padding: '10px',
+                          borderRadius: '14px',
+                          background: 'rgba(255,255,255,0.04)',
+                          border: '1px solid rgba(255,255,255,0.1)'
+                        }}
+                      >
+                        {item.mediaBase64 ? (
+                          item.mediaMime?.startsWith('video/') ? (
+                            <div style={{ width: '48px', height: '48px', borderRadius: '10px', background: '#1e293b', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '18px', flexShrink: 0 }}>🎬</div>
+                          ) : (
+                            <img src={item.mediaBase64} alt="" style={{ width: '48px', height: '48px', borderRadius: '10px', objectFit: 'cover', flexShrink: 0 }} />
+                          )
+                        ) : (
+                          <div style={{ width: '48px', height: '48px', borderRadius: '10px', background: 'rgba(56,189,248,0.16)', color: '#38bdf8', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                            <FileText size={20} />
+                          </div>
+                        )}
+
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ fontSize: '12.5px', fontWeight: 800, color: '#ffffff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                            #{filteredSchedules.length - idx} • {item.text || item.mediaName || 'Photo / Media Item'}
+                          </div>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '4px', fontSize: '10.5px', fontWeight: 700 }}>
+                            <span style={{ padding: '2px 7px', borderRadius: '999px', background: 'rgba(56,189,248,0.16)', color: '#38bdf8' }}>
+                              {scheduleLabels[item.scheduleType] || item.scheduleType} ({item.sendMode === 'repeat' ? 'Repeat' : '1x'})
+                            </span>
+                            <span
+                              style={{
+                                padding: '2px 7px',
+                                borderRadius: '999px',
+                                background: item.status === 'sent' ? 'rgba(34,197,94,0.18)' : item.status === 'failed' ? 'rgba(239,68,68,0.18)' : 'rgba(245,158,11,0.18)',
+                                color: item.status === 'sent' ? '#4ade80' : item.status === 'failed' ? '#f87171' : '#fbbf24'
+                              }}
+                            >
+                              {item.status === 'sent' ? `✅ Sent (${item.sentCount || 1}x)` : item.status === 'failed' ? '⚠️ Failed' : `⏳ ${formatScheduleTime(item.nextRunAt)}`}
+                            </span>
+                          </div>
+                          <div style={{ fontSize: '10px', color: '#94a3b8', marginTop: '4px', display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                            <span>Set: {formatScheduleTime(item.createdAt)}</span>
+                            {item.lastSentAt && <span style={{ color: '#86efac' }}>Delivered: {formatScheduleTime(item.lastSentAt)}</span>}
+                            {item.senderName && <span>From: {item.senderName}</span>}
+                          </div>
+                          {item.lastError && (
+                            <div style={{ fontSize: '10px', color: '#fca5a5', marginTop: '3px' }}>{item.lastError}</div>
+                          )}
+                        </div>
+
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                          <button
+                            type="button"
+                            onClick={() => handleSendNowItem(item._id)}
+                            title="Send Now"
                             style={{
-                              padding: '2px 7px',
-                              borderRadius: '999px',
-                              background: item.status === 'sent' ? 'rgba(34,197,94,0.18)' : item.status === 'failed' ? 'rgba(239,68,68,0.18)' : 'rgba(245,158,11,0.18)',
-                              color: item.status === 'sent' ? '#4ade80' : item.status === 'failed' ? '#f87171' : '#fbbf24'
+                              padding: '6px 8px',
+                              borderRadius: '8px',
+                              border: 'none',
+                              background: 'rgba(56,189,248,0.2)',
+                              color: '#38bdf8',
+                              cursor: 'pointer'
                             }}
                           >
-                            {item.status === 'sent' ? '✅ Sent' : item.status === 'failed' ? '⚠️ Failed' : `⏳ ${formatScheduleTime(item.nextRunAt)}`}
-                          </span>
+                            <Send size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteItem(item._id)}
+                            title="Delete"
+                            style={{
+                              padding: '6px 8px',
+                              borderRadius: '8px',
+                              border: 'none',
+                              background: 'rgba(239,68,68,0.16)',
+                              color: '#f87171',
+                              cursor: 'pointer'
+                            }}
+                          >
+                            <Trash2 size={13} />
+                          </button>
                         </div>
-                        {item.lastError && (
-                          <div style={{ fontSize: '10px', color: '#fca5a5', marginTop: '3px' }}>{item.lastError}</div>
-                        )}
                       </div>
-
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                        <button
-                          type="button"
-                          onClick={() => handleSendNowItem(item._id)}
-                          title="Send Now"
-                          style={{
-                            padding: '6px 8px',
-                            borderRadius: '8px',
-                            border: 'none',
-                            background: 'rgba(56,189,248,0.2)',
-                            color: '#38bdf8',
-                            cursor: 'pointer'
-                          }}
-                        >
-                          <Send size={13} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteItem(item._id)}
-                          title="Delete"
-                          style={{
-                            padding: '6px 8px',
-                            borderRadius: '8px',
-                            border: 'none',
-                            background: 'rgba(239,68,68,0.16)',
-                            color: '#f87171',
-                            cursor: 'pointer'
-                          }}
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
+                    ));
+                  })()}
+                </div>
+              </>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '55vh', overflowY: 'auto' }}>
                 {(notesList || []).map((n, idx) => (

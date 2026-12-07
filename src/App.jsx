@@ -20,6 +20,7 @@ const WatcherModal = lazy(() => import('./features/watcher/WatcherModal'));
 const ProfileModal = lazy(() => import('./features/profile/ProfileModal'));
 const SeoRankModal = lazy(() => import('./features/seoRank/SeoRankModal'));
 const TelegramQuickModal = lazy(() => import('./features/notes/TelegramQuickModal'));
+const LiveCameraModal = lazy(() => import('./features/notes/LiveCameraModal'));
 const BACKEND_URL = (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' || /^192\.168\./.test(window.location.hostname) || /^10\./.test(window.location.hostname)))
   ? `http://${window.location.hostname}:5001`
   : "https://spct-avengers-backend.onrender.com";
@@ -636,6 +637,14 @@ export default function App() {
   const [tgQuickMode, setTgQuickMode] = useState(null); // 'schedule' | 'list' | 'setup' | null
   const [tgDraftPayload, setTgDraftPayload] = useState(null);
   const [tgSenderLabel, setTgSenderLabel] = useState(null);
+  const [showLiveCamera, setShowLiveCamera] = useState(false);
+  const [showMobileQuickLauncher, setShowMobileQuickLauncher] = useState(() => {
+    try {
+      return typeof window !== 'undefined' && window.innerWidth <= 768;
+    } catch {
+      return false;
+    }
+  });
   const tgCameraInputRef = useRef(null);
   const tgGalleryInputRef = useRef(null);
 
@@ -3332,8 +3341,8 @@ export default function App() {
                   <button
                     type="button"
                     className="keep-circle-action"
-                    onClick={() => tgCameraInputRef.current?.click()}
-                    title="Open Camera & Schedule Photo to Telegram"
+                    onClick={() => setShowLiveCamera(true)}
+                    title="Open Live Camera & Schedule Photo to Telegram"
                   >
                     <span className="keep-circle-orb camera-orb">
                       <Camera size={22} />
@@ -4058,6 +4067,150 @@ export default function App() {
             syncUserData={({ notes }) => syncNotesToCloud(notes)}
             backendUrl={BACKEND_URL}
             setActiveLightboxMedia={setActiveLightboxMedia}
+          />
+        </Suspense>
+      )}
+
+      {/* Mobile-Only Full-Screen Pure Black 4-Circle Launcher (Opens immediately on Mobile) */}
+      {showMobileQuickLauncher && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 200,
+            backgroundColor: '#000000',
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'space-between',
+            padding: '20px 20px 34px 20px'
+          }}
+        >
+          {/* Top Bar with TG Sender Pill & Cross (X) to go to Dashboard */}
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <button
+              type="button"
+              onClick={() => setTgQuickMode('setup')}
+              style={{
+                background: 'rgba(56, 189, 248, 0.14)',
+                border: '1px solid rgba(56, 189, 248, 0.35)',
+                color: '#38bdf8',
+                padding: '7px 12px',
+                borderRadius: '999px',
+                fontSize: '12px',
+                fontWeight: 800,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                cursor: 'pointer'
+              }}
+            >
+              <Send size={12} />
+              <span>{tgSenderLabel ? `TG: ${tgSenderLabel}` : 'Telegram Setup'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowMobileQuickLauncher(false)}
+              title="Close & Open Dashboard"
+              style={{
+                width: '42px',
+                height: '42px',
+                borderRadius: '50%',
+                border: '1px solid rgba(255,255,255,0.25)',
+                background: 'rgba(255,255,255,0.1)',
+                color: '#ffffff',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer'
+              }}
+              aria-label="Go to Dashboard"
+            >
+              <X size={20} />
+            </button>
+          </div>
+
+          {/* Center: ONLY the 4 Circle Buttons on Pure Black */}
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(2, 1fr)',
+              gap: '28px',
+              maxWidth: '300px',
+              width: '100%',
+              margin: '0 auto'
+            }}
+          >
+            {/* Top-Left: Camera */}
+            <button
+              type="button"
+              onClick={() => setShowLiveCamera(true)}
+              style={{ background: 'transparent', border: 'none', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px', cursor: 'pointer' }}
+            >
+              <span style={{ width: '92px', height: '92px', borderRadius: '50%', background: '#0c1018', border: '2px solid rgba(248, 113, 113, 0.7)', color: '#f87171', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 0 24px rgba(248, 113, 113, 0.16)' }}>
+                <Camera size={34} />
+              </span>
+              <span style={{ color: '#ffffff', fontSize: '13.5px', fontWeight: 800 }}>Camera</span>
+            </button>
+
+            {/* Top-Right: Text */}
+            <button
+              type="button"
+              onClick={() => {
+                setTgDraftPayload({ type: 'text', mediaBase64: '', mediaMime: '', mediaName: '', text: '' });
+                setTgQuickMode('schedule');
+              }}
+              style={{ background: 'transparent', border: 'none', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px', cursor: 'pointer' }}
+            >
+              <span style={{ width: '92px', height: '92px', borderRadius: '50%', background: '#0c1018', border: '2px solid rgba(56, 189, 248, 0.7)', color: '#38bdf8', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 0 24px rgba(56, 189, 248, 0.16)' }}>
+                <FileText size={34} />
+              </span>
+              <span style={{ color: '#ffffff', fontSize: '13.5px', fontWeight: 800 }}>Text</span>
+            </button>
+
+            {/* Bottom-Left: Upload */}
+            <button
+              type="button"
+              onClick={() => tgGalleryInputRef.current?.click()}
+              style={{ background: 'transparent', border: 'none', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px', cursor: 'pointer' }}
+            >
+              <span style={{ width: '92px', height: '92px', borderRadius: '50%', background: '#0c1018', border: '2px solid rgba(74, 222, 128, 0.7)', color: '#4ade80', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 0 24px rgba(74, 222, 128, 0.16)' }}>
+                <Upload size={34} />
+              </span>
+              <span style={{ color: '#ffffff', fontSize: '13.5px', fontWeight: 800 }}>Upload</span>
+            </button>
+
+            {/* Bottom-Right: List */}
+            <button
+              type="button"
+              onClick={() => setTgQuickMode('list')}
+              style={{ background: 'transparent', border: 'none', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px', cursor: 'pointer' }}
+            >
+              <span style={{ width: '92px', height: '92px', borderRadius: '50%', background: '#0c1018', border: '2px solid rgba(167, 139, 250, 0.7)', color: '#a78bfa', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 0 24px rgba(167, 139, 250, 0.16)' }}>
+                <List size={34} />
+              </span>
+              <span style={{ color: '#ffffff', fontSize: '13.5px', fontWeight: 800 }}>List</span>
+            </button>
+          </div>
+
+          <div style={{ textAlign: 'center', color: '#64748b', fontSize: '11px', fontWeight: 700 }}>
+            Tap ✕ above to open Shadow Dashboard
+          </div>
+        </div>
+      )}
+
+      {/* Live getUserMedia Camera Viewfinder Modal */}
+      {showLiveCamera && (
+        <Suspense fallback={null}>
+          <LiveCameraModal
+            isOpen={showLiveCamera}
+            onClose={() => setShowLiveCamera(false)}
+            onCapture={(payload) => {
+              setShowLiveCamera(false);
+              setTgDraftPayload(payload);
+              setTgQuickMode('schedule');
+            }}
+            onFallbackFile={() => tgCameraInputRef.current?.click()}
           />
         </Suspense>
       )}
