@@ -752,10 +752,19 @@ export default function App() {
   const [convertedDownloadInfo, setConvertedDownloadInfo] = useState(null);
   const toolsFileInputRef = useRef(null);
 
-  // Startup Intro Shadow Animation (Plays once per session, smooth, zero-lag)
+  // Preload Quick 4 & Camera chunks right after initial paint so first tap is instant (0ms)
+  useEffect(() => {
+    const t = setTimeout(() => {
+      import('./features/notes/TelegramQuickModal').catch(() => {});
+      import('./features/notes/LiveCameraModal').catch(() => {});
+    }, 350);
+    return () => clearTimeout(t);
+  }, []);
+
+  // Startup Intro Shadow Animation (Skipped on mobile so pure-black 4-circle launcher opens in 0ms)
   const [showStartupSplash, setShowStartupSplash] = useState(() => {
     try {
-      if (typeof window !== 'undefined' && window.location.search.includes('nosplash')) return false;
+      if (typeof window !== 'undefined' && (window.innerWidth <= 768 || window.location.search.includes('nosplash'))) return false;
       if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('shadow_splash_seen') === '1') return false;
     } catch {}
     return true;
@@ -3026,6 +3035,18 @@ export default function App() {
 
           {/* Right Header Actions */}
           <div className="liquid-glass-header-actions nordic-header-actions">
+            {/* Mobile-only 1-tap return to Pure Black 4-Circle Launcher */}
+            {typeof window !== 'undefined' && window.innerWidth <= 768 && !showMobileQuickLauncher && (
+              <button
+                type="button"
+                className="liquid-glass-icon-btn nordic-icon-btn touch-btn"
+                onClick={() => setShowMobileQuickLauncher(true)}
+                title="Open Quick 4 Camera/Text/Upload/List Screen"
+              >
+                <Camera size={16} color="#38bdf8" />
+              </button>
+            )}
+
             {/* Direct PWA Push Alert Button (ONLY PLACE TO SETUP PUSH/ALERTS) */}
             <button 
               type="button"
@@ -4077,12 +4098,18 @@ export default function App() {
           style={{
             position: 'fixed',
             inset: 0,
+            height: '100dvh',
             zIndex: 200,
             backgroundColor: '#000000',
             display: 'flex',
             flexDirection: 'column',
             justifyContent: 'space-between',
-            padding: '20px 20px 34px 20px'
+            paddingTop: 'max(18px, env(safe-area-inset-top))',
+            paddingBottom: 'max(28px, env(safe-area-inset-bottom))',
+            paddingLeft: '20px',
+            paddingRight: '20px',
+            touchAction: 'manipulation',
+            overflow: 'hidden'
           }}
         >
           {/* Top Bar with TG Sender Pill & Cross (X) to go to Dashboard */}

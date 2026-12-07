@@ -1951,9 +1951,8 @@ a, .text-link, .hit-target {
     radial-gradient(circle at 80% 50%, rgba(56, 189, 248, 0.14) 0%, transparent 45%),
     radial-gradient(circle at 20% 85%, rgba(139, 92, 246, 0.10) 0%, transparent 40%),
     linear-gradient(180deg, #07090E 0%, #0D121D 50%, #05070B 100%) !important;
-  background-attachment: fixed !important;
   color: #FFFFFF !important;
-  height: 100vh !important;
+  height: 100dvh !important;
   width: 100vw !important;
   display: flex !important;
   flex-direction: column !important;
@@ -3084,6 +3083,17 @@ a, .text-link, .hit-target {
   /* Native finger scroll physics on mobile (no forced CSS smooth-scroll fighting touch inertia) */
   html, body, main, .liquid-glass-main, .notepad-lines-container, .tools-modal-scroll {
     scroll-behavior: auto !important;
+  }
+
+  /* Prevent iOS/Android Safari input auto-zoom & keyboard layout stutter */
+  input, textarea, select {
+    font-size: 16px !important;
+  }
+
+  /* Full dynamic viewport responsiveness for mobile modals */
+  .modal-card {
+    max-height: 94dvh !important;
+    border-radius: 20px !important;
   }
 
   /* Solid glass fallback for cards avoids GPU texture readback lag */
