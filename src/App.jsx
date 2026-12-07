@@ -10,7 +10,7 @@ import {
   Palette, ArrowRight, FileType, Sliders, Wand2, Eraser,
   Wifi, Battery, Signal, LayoutGrid, SlidersHorizontal,
   MessageSquare, Star, HelpCircle, Heart,
-  Coins, Fuel, Share2, QrCode
+  Coins, Fuel, Share2, QrCode, Camera, List
 } from 'lucide-react';
 import ReminderAlertModal from './features/watcher/ReminderAlertModal';
 const PhotoEditorModal = lazy(() => import('./components/PhotoEditorModal'));
@@ -19,6 +19,7 @@ const ExpensesModal = lazy(() => import('./features/expenses/ExpensesModal'));
 const WatcherModal = lazy(() => import('./features/watcher/WatcherModal'));
 const ProfileModal = lazy(() => import('./features/profile/ProfileModal'));
 const SeoRankModal = lazy(() => import('./features/seoRank/SeoRankModal'));
+const WhatsAppQuickModal = lazy(() => import('./features/notes/WhatsAppQuickModal'));
 const BACKEND_URL = (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' || /^192\.168\./.test(window.location.hostname) || /^10\./.test(window.location.hostname)))
   ? `http://${window.location.hostname}:5001`
   : "https://spct-avengers-backend.onrender.com";
@@ -630,6 +631,99 @@ export default function App() {
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [isAuthLoading, setIsAuthLoading] = useState(false);
   const [directEmailInput, setDirectEmailInput] = useState('');
+
+  // Keep Notes 2x2 Quick Pad & Persistent WhatsApp Scheduler State
+  const [waQuickMode, setWaQuickMode] = useState(null); // 'schedule' | 'list' | 'qr' | null
+  const [waDraftPayload, setWaDraftPayload] = useState(null);
+  const [waLinkedPhone, setWaLinkedPhone] = useState(null);
+  const waCameraInputRef = useRef(null);
+  const waGalleryInputRef = useRef(null);
+
+  useEffect(() => {
+    fetch(`${BACKEND_URL}/api/whatsapp/status`)
+      .then((r) => r.json())
+      .then((d) => {
+        if (d && d.isConnected && d.connectedPhone) {
+          setWaLinkedPhone(d.connectedPhone);
+        } else {
+          setWaLinkedPhone(null);
+        }
+      })
+      .catch(() => {});
+  }, [waQuickMode]);
+
+  const handleKeepQuickMediaSelect = useCallback(async (file, sourceType) => {
+    if (!file) return;
+    try {
+      const mime = file.type || 'image/jpeg';
+      if (mime.startsWith('image/')) {
+        // Fast client-side resize/compress so mobile camera shots upload instantaneously
+        const dataUrl = await new Promise((resolve, reject) => {
+          const url = URL.createObjectURL(file);
+          const img = new window.Image();
+          img.onload = () => {
+            try {
+              const maxSide = 1400;
+              let w = img.naturalWidth || 1000;
+              let h = img.naturalHeight || 1000;
+              if (w > maxSide || h > maxSide) {
+                const ratio = Math.min(maxSide / w, maxSide / h);
+                w = Math.round(w * ratio);
+                h = Math.round(h * ratio);
+              }
+              const canvas = document.createElement('canvas');
+              canvas.width = w;
+              canvas.height = h;
+              const ctx = canvas.getContext('2d');
+              ctx.drawImage(img, 0, 0, w, h);
+              URL.revokeObjectURL(url);
+              resolve(canvas.toDataURL('image/jpeg', 0.84));
+            } catch (err) {
+              URL.revokeObjectURL(url);
+              reject(err);
+            }
+          };
+          img.onerror = () => {
+            URL.revokeObjectURL(url);
+            reject(new Error('Image load failed'));
+          };
+          img.src = url;
+        });
+        setWaDraftPayload({
+          type: sourceType,
+          mediaBase64: dataUrl,
+          mediaMime: 'image/jpeg',
+          mediaName: file.name || `photo_${Date.now()}.jpg`,
+          text: ''
+        });
+        setWaQuickMode('schedule');
+        return;
+      }
+
+      if (file.size > 12 * 1024 * 1024) {
+        alert('Video/file too large. Please keep under 12 MB for WhatsApp.');
+        return;
+      }
+
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(new Error('File read failed'));
+        reader.readAsDataURL(file);
+      });
+
+      setWaDraftPayload({
+        type: sourceType,
+        mediaBase64: dataUrl,
+        mediaMime: mime,
+        mediaName: file.name || `media_${Date.now()}`,
+        text: ''
+      });
+      setWaQuickMode('schedule');
+    } catch (err) {
+      alert('Could not process media: ' + err.message);
+    }
+  }, []);
 
   // Mobile Navigation & Filter State
   const [mobileActiveNav, setMobileActiveNav] = useState('watcher'); // 'watcher' | 'expense' | 'notes' | 'profile'
@@ -3160,19 +3254,133 @@ export default function App() {
                     </div>
                     <div>
                       <h4 className="notepad-title">Keep Notes</h4>
-                      <span className="notepad-subtitle">iOS Spiral Pad</span>
+                      <span className="notepad-subtitle">Camera • Text • Upload • List</span>
                     </div>
                   </div>
-                  <span className="notepad-count-pill">
-                    {pinnedNotesCount > 0 ? (
-                      <>
-                        <Pin size={10} style={{ display: 'inline', marginRight: 2 }} />
-                        {pinnedNotesCount} Pinned ({notesList.length} Notes)
-                      </>
-                    ) : (
-                      <>{notesList.length} Notes</>
-                    )}
-                  </span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setWaQuickMode('qr');
+                      }}
+                      title="Link WhatsApp once via QR (Persistent Session)"
+                      style={{
+                        background: waLinkedPhone ? '#dcfce7' : '#fef3c7',
+                        border: `1px solid ${waLinkedPhone ? '#22c55e' : '#f59e0b'}`,
+                        color: waLinkedPhone ? '#166534' : '#92400e',
+                        padding: '3px 8px',
+                        borderRadius: '12px',
+                        fontSize: '10px',
+                        fontWeight: 900,
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px'
+                      }}
+                    >
+                      <QrCode size={10} />
+                      <span>{waLinkedPhone ? 'WA Linked' : 'Link WA'}</span>
+                    </button>
+                    <span className="notepad-count-pill">
+                      {pinnedNotesCount > 0 ? (
+                        <>
+                          <Pin size={10} style={{ display: 'inline', marginRight: 2 }} />
+                          {pinnedNotesCount} Pinned
+                        </>
+                      ) : (
+                        <>{notesList.length} Notes</>
+                      )}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Hidden Native Camera & Gallery Inputs */}
+                <input
+                  ref={waCameraInputRef}
+                  type="file"
+                  accept="image/*,video/*"
+                  capture="environment"
+                  style={{ display: 'none' }}
+                  onClick={(e) => e.stopPropagation()}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = '';
+                    if (f) handleKeepQuickMediaSelect(f, 'camera');
+                  }}
+                />
+                <input
+                  ref={waGalleryInputRef}
+                  type="file"
+                  accept="image/*,video/*"
+                  style={{ display: 'none' }}
+                  onClick={(e) => e.stopPropagation()}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = '';
+                    if (f) handleKeepQuickMediaSelect(f, 'upload');
+                  }}
+                />
+
+                {/* 2x2 Circle Action Buttons (Camera | Text / Upload | List) */}
+                <div
+                  className="keep-4circle-grid"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {/* Top-Left: Camera */}
+                  <button
+                    type="button"
+                    className="keep-circle-action"
+                    onClick={() => waCameraInputRef.current?.click()}
+                    title="Open Camera & Schedule Photo to WhatsApp"
+                  >
+                    <span className="keep-circle-orb camera-orb">
+                      <Camera size={22} />
+                    </span>
+                    <span className="keep-circle-label">Camera</span>
+                  </button>
+
+                  {/* Top-Right: Text */}
+                  <button
+                    type="button"
+                    className="keep-circle-action"
+                    onClick={() => {
+                      setWaDraftPayload({ type: 'text', mediaBase64: '', mediaMime: '', mediaName: '', text: '' });
+                      setWaQuickMode('schedule');
+                    }}
+                    title="Write Text Note & Schedule WhatsApp"
+                  >
+                    <span className="keep-circle-orb text-orb">
+                      <FileText size={22} />
+                    </span>
+                    <span className="keep-circle-label">Text</span>
+                  </button>
+
+                  {/* Bottom-Left: Upload */}
+                  <button
+                    type="button"
+                    className="keep-circle-action"
+                    onClick={() => waGalleryInputRef.current?.click()}
+                    title="Upload Image or Video from Gallery"
+                  >
+                    <span className="keep-circle-orb upload-orb">
+                      <Upload size={22} />
+                    </span>
+                    <span className="keep-circle-label">Upload</span>
+                  </button>
+
+                  {/* Bottom-Right: List */}
+                  <button
+                    type="button"
+                    className="keep-circle-action"
+                    onClick={() => setWaQuickMode('list')}
+                    title="Open List View (Scheduled WhatsApp & Notes)"
+                  >
+                    <span className="keep-circle-orb list-orb">
+                      <List size={22} />
+                    </span>
+                    <span className="keep-circle-label">List</span>
+                  </button>
                 </div>
 
                 {/* Lined Content Preview - Displays ALL Pinned Notes */}
@@ -3849,6 +4057,39 @@ export default function App() {
             syncUserData={({ notes }) => syncNotesToCloud(notes)}
             backendUrl={BACKEND_URL}
             setActiveLightboxMedia={setActiveLightboxMedia}
+          />
+        </Suspense>
+      )}
+
+      {/* Keep Notes 2x2 Quick Schedule / List / WhatsApp QR Modal */}
+      {waQuickMode && (
+        <Suspense fallback={null}>
+          <WhatsAppQuickModal
+            mode={waQuickMode}
+            onClose={() => { setWaQuickMode(null); setWaDraftPayload(null); }}
+            onSwitchMode={(m) => setWaQuickMode(m)}
+            draftPayload={waDraftPayload}
+            backendUrl={BACKEND_URL}
+            userProfile={userProfile}
+            notesList={notesList}
+            onSaveToNotes={({ title, content, mediaBase64, mediaMime, mediaName }) => {
+              const newNote = {
+                id: 'note_' + Date.now(),
+                title: title || 'Quick Note',
+                content: content || '',
+                color: '#f59e0b',
+                pinned: false,
+                date: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }),
+                attachments: mediaBase64 ? [{
+                  id: 'att_' + Date.now(),
+                  type: mediaMime?.startsWith('video/') ? 'video' : 'photo',
+                  name: mediaName || 'media',
+                  dataUrl: mediaBase64
+                }] : []
+              };
+              syncNotesToCloud([newNote, ...(notesList || [])]);
+            }}
+            onOpenFullNotes={() => setShowNotesModal(true)}
           />
         </Suspense>
       )}
