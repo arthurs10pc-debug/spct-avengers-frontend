@@ -761,11 +761,10 @@ export default function App() {
     return () => clearTimeout(t);
   }, []);
 
-  // Startup Intro Shadow Animation (Skipped on mobile so pure-black 4-circle launcher opens in 0ms)
+  // Startup Intro Shadow Animation (Plays full animation first on both mobile & laptop, then shows options)
   const [showStartupSplash, setShowStartupSplash] = useState(() => {
     try {
-      if (typeof window !== 'undefined' && (window.innerWidth <= 768 || window.location.search.includes('nosplash'))) return false;
-      if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('shadow_splash_seen') === '1') return false;
+      if (typeof window !== 'undefined' && window.location.search.includes('nosplash')) return false;
     } catch {}
     return true;
   });
@@ -3400,12 +3399,15 @@ export default function App() {
                     <span className="keep-circle-label">Upload</span>
                   </button>
 
-                  {/* Bottom-Right: List */}
+                  {/* Bottom-Right: List (Google Keep Checklist) */}
                   <button
                     type="button"
                     className="keep-circle-action"
-                    onClick={() => setTgQuickMode('list')}
-                    title="Open List View (Scheduled Telegram & Notes)"
+                    onClick={() => {
+                      setTgDraftPayload({ type: 'checklist', mediaBase64: '', mediaMime: '', mediaName: '', text: '' });
+                      setTgQuickMode('schedule');
+                    }}
+                    title="Create Google Keep Style Checklist & Schedule Telegram"
                   >
                     <span className="keep-circle-orb list-orb">
                       <List size={22} />
@@ -4112,28 +4114,51 @@ export default function App() {
             overflow: 'hidden'
           }}
         >
-          {/* Top Bar with TG Sender Pill & Cross (X) to go to Dashboard */}
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <button
-              type="button"
-              onClick={() => setTgQuickMode('setup')}
-              style={{
-                background: 'rgba(56, 189, 248, 0.14)',
-                border: '1px solid rgba(56, 189, 248, 0.35)',
-                color: '#38bdf8',
-                padding: '7px 12px',
-                borderRadius: '999px',
-                fontSize: '12px',
-                fontWeight: 800,
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                cursor: 'pointer'
-              }}
-            >
-              <Send size={12} />
-              <span>{tgSenderLabel ? `TG: ${tgSenderLabel}` : 'Telegram Setup'}</span>
-            </button>
+          {/* Top Bar with TG Sender Pill, History Pill & Cross (X) to go to Dashboard */}
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <button
+                type="button"
+                onClick={() => setTgQuickMode('setup')}
+                style={{
+                  background: 'rgba(56, 189, 248, 0.14)',
+                  border: '1px solid rgba(56, 189, 248, 0.35)',
+                  color: '#38bdf8',
+                  padding: '7px 12px',
+                  borderRadius: '999px',
+                  fontSize: '12px',
+                  fontWeight: 800,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  cursor: 'pointer'
+                }}
+              >
+                <Send size={12} />
+                <span>{tgSenderLabel ? `TG: ${tgSenderLabel}` : 'Telegram Setup'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setTgQuickMode('list')}
+                style={{
+                  background: 'rgba(167, 139, 250, 0.14)',
+                  border: '1px solid rgba(167, 139, 250, 0.35)',
+                  color: '#c4b5fd',
+                  padding: '7px 12px',
+                  borderRadius: '999px',
+                  fontSize: '12px',
+                  fontWeight: 800,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                  cursor: 'pointer'
+                }}
+              >
+                <Clock size={12} />
+                <span>History</span>
+              </button>
+            </div>
 
             <button
               type="button"
@@ -4207,10 +4232,13 @@ export default function App() {
               <span style={{ color: '#ffffff', fontSize: '13.5px', fontWeight: 800 }}>Upload</span>
             </button>
 
-            {/* Bottom-Right: List */}
+            {/* Bottom-Right: List (Google Keep Checklist) */}
             <button
               type="button"
-              onClick={() => setTgQuickMode('list')}
+              onClick={() => {
+                setTgDraftPayload({ type: 'checklist', mediaBase64: '', mediaMime: '', mediaName: '', text: '' });
+                setTgQuickMode('schedule');
+              }}
               style={{ background: 'transparent', border: 'none', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px', cursor: 'pointer' }}
             >
               <span style={{ width: '92px', height: '92px', borderRadius: '50%', background: '#0c1018', border: '2px solid rgba(167, 139, 250, 0.7)', color: '#a78bfa', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 0 24px rgba(167, 139, 250, 0.16)' }}>

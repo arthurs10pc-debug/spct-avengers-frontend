@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-  X, FileText, List, Clock, Calendar, Send,
+  X, FileText, List, Clock, Calendar, Send, Plus, CheckSquare, Square,
   CheckCircle2, Trash2, RefreshCw, ShieldCheck, Repeat, UserCheck, Settings
 } from 'lucide-react';
 
@@ -61,6 +61,11 @@ export default function TelegramQuickModal({
   const [listSubTab, setListSubTab] = useState('telegram'); // 'telegram' | 'notes'
   const [historyFilter, setHistoryFilter] = useState('all'); // 'all' | 'pending' | 'sent'
 
+  // Google Keep Style Checklist State (when 4th circle "List" is tapped)
+  const [checklistTitle, setChecklistTitle] = useState('');
+  const [checklistItems, setChecklistItems] = useState([{ id: 1, text: '', done: false }]);
+  const [newChecklistInput, setNewChecklistInput] = useState('');
+
   useEffect(() => {
     if (draftPayload) {
       setCaptionText(draftPayload.text || '');
@@ -68,6 +73,11 @@ export default function TelegramQuickModal({
       setSendMode('once');
       setManualDateTime(getDefaultManualDateTime());
       setFeedback(null);
+      if (draftPayload.type === 'checklist') {
+        setChecklistTitle('');
+        setChecklistItems([]);
+        setNewChecklistInput('');
+      }
     }
   }, [draftPayload]);
 
@@ -141,12 +151,34 @@ export default function TelegramQuickModal({
     }
   };
 
+  const handleAddChecklistItem = () => {
+    const val = newChecklistInput.trim();
+    if (!val) return;
+    setChecklistItems((prev) => [...prev, { id: Date.now() + Math.random(), text: val, done: false }]);
+    setNewChecklistInput('');
+  };
+
+  const buildEffectiveText = () => {
+    if (draftPayload?.type === 'checklist') {
+      const pendingNew = newChecklistInput.trim();
+      const allItems = pendingNew
+        ? [...checklistItems, { id: Date.now(), text: pendingNew, done: false }]
+        : checklistItems;
+      const lines = allItems
+        .filter((it) => it.text && it.text.trim())
+        .map((it) => `${it.done ? '☑' : '☐'} ${it.text.trim()}`);
+      const head = checklistTitle.trim() ? `📋 ${checklistTitle.trim()}\n` : '';
+      return `${head}${lines.join('\n')}`.trim();
+    }
+    return (captionText || '').trim();
+  };
+
   const handleScheduleSubmit = async (sendImmediately = false) => {
-    const trimmedText = (captionText || '').trim();
+    const trimmedText = buildEffectiveText();
     const hasMedia = Boolean(draftPayload?.mediaBase64);
 
     if (!trimmedText && !hasMedia) {
-      setFeedback({ type: 'error', msg: 'Please write text or capture/upload an image or video.' });
+      setFeedback({ type: 'error', msg: draftPayload?.type === 'checklist' ? 'Please add at least one checklist item.' : 'Please write text or capture/upload an image or video.' });
       return;
     }
 
@@ -301,6 +333,28 @@ export default function TelegramQuickModal({
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            {mode !== 'list' && (
+              <button
+                type="button"
+                onClick={() => onSwitchMode('list')}
+                style={{
+                  background: 'rgba(167, 139, 250, 0.16)',
+                  border: '1px solid rgba(167, 139, 250, 0.4)',
+                  color: '#c4b5fd',
+                  borderRadius: '10px',
+                  padding: '6px 10px',
+                  fontSize: '11px',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '4px'
+                }}
+              >
+                <Clock size={12} />
+                <span>History</span>
+              </button>
+            )}
             {mode !== 'setup' && (
               <button
                 type="button"
@@ -377,29 +431,127 @@ export default function TelegramQuickModal({
               </div>
             )}
 
-            <div>
-              <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 800, color: '#cbd5e1', marginBottom: '6px' }}>
-                {draftPayload?.mediaBase64 ? '✍️ Caption / Message for Telegram' : '✍️ Write Personal Note / Message for Telegram'}
-              </label>
-              <textarea
-                rows={3}
-                value={captionText}
-                onChange={(e) => setCaptionText(e.target.value)}
-                placeholder="Type reminder or photo message..."
-                style={{
-                  width: '100%',
-                  background: 'rgba(255,255,255,0.06)',
-                  border: '1px solid rgba(255,255,255,0.16)',
-                  borderRadius: '12px',
-                  padding: '10px 12px',
-                  color: '#ffffff',
-                  fontSize: '13px',
-                  fontWeight: 600,
-                  outline: 'none',
-                  resize: 'vertical'
-                }}
-              />
-            </div>
+            {draftPayload?.type === 'checklist' ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.14)', borderRadius: '14px', padding: '12px' }}>
+                <input
+                  type="text"
+                  value={checklistTitle}
+                  onChange={(e) => setChecklistTitle(e.target.value)}
+                  placeholder="Title (e.g. Shopping List, Today Tasks...)"
+                  style={{
+                    width: '100%',
+                    background: 'transparent',
+                    border: 'none',
+                    borderBottom: '1px solid rgba(255,255,255,0.14)',
+                    padding: '4px 2px 8px 2px',
+                    color: '#ffffff',
+                    fontSize: '15px',
+                    fontWeight: 800,
+                    outline: 'none'
+                  }}
+                />
+
+                {checklistItems.map((it) => (
+                  <div key={it.id} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '4px 2px' }}>
+                    <button
+                      type="button"
+                      onClick={() => setChecklistItems((prev) => prev.map((x) => (x.id === it.id ? { ...x, done: !x.done } : x)))}
+                      style={{ background: 'none', border: 'none', color: it.done ? '#4ade80' : '#94a3b8', cursor: 'pointer', padding: 0, display: 'flex' }}
+                    >
+                      {it.done ? <CheckSquare size={18} /> : <Square size={18} />}
+                    </button>
+                    <input
+                      type="text"
+                      value={it.text}
+                      onChange={(e) => setChecklistItems((prev) => prev.map((x) => (x.id === it.id ? { ...x, text: e.target.value } : x)))}
+                      style={{
+                        flex: 1,
+                        background: 'transparent',
+                        border: 'none',
+                        color: it.done ? '#64748b' : '#f8fafc',
+                        textDecoration: it.done ? 'line-through' : 'none',
+                        fontSize: '14px',
+                        fontWeight: 600,
+                        outline: 'none'
+                      }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setChecklistItems((prev) => prev.filter((x) => x.id !== it.id))}
+                      style={{ background: 'none', border: 'none', color: '#64748b', cursor: 'pointer', padding: '2px' }}
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+                ))}
+
+                {/* + List item row (Google Keep style) */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', paddingTop: '4px' }}>
+                  <Plus size={18} style={{ color: '#a78bfa', flexShrink: 0 }} />
+                  <input
+                    type="text"
+                    value={newChecklistInput}
+                    onChange={(e) => setNewChecklistInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddChecklistItem();
+                      }
+                    }}
+                    placeholder="List item (tap + or Enter)"
+                    style={{
+                      flex: 1,
+                      background: 'transparent',
+                      border: 'none',
+                      color: '#ffffff',
+                      fontSize: '14px',
+                      fontWeight: 600,
+                      outline: 'none'
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddChecklistItem}
+                    style={{
+                      background: 'rgba(167, 139, 250, 0.22)',
+                      border: '1px solid rgba(167, 139, 250, 0.45)',
+                      color: '#ddd6fe',
+                      borderRadius: '8px',
+                      padding: '4px 10px',
+                      fontSize: '12px',
+                      fontWeight: 800,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    + Add
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div>
+                <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 800, color: '#cbd5e1', marginBottom: '6px' }}>
+                  {draftPayload?.mediaBase64 ? '✍️ Caption / Message for Telegram' : '✍️ Write Personal Note / Message for Telegram'}
+                </label>
+                <textarea
+                  rows={3}
+                  value={captionText}
+                  onChange={(e) => setCaptionText(e.target.value)}
+                  placeholder="Type reminder or photo message..."
+                  style={{
+                    width: '100%',
+                    background: 'rgba(255,255,255,0.06)',
+                    border: '1px solid rgba(255,255,255,0.16)',
+                    borderRadius: '12px',
+                    padding: '10px 12px',
+                    color: '#ffffff',
+                    fontSize: '13px',
+                    fontWeight: 600,
+                    outline: 'none',
+                    resize: 'vertical'
+                  }}
+                />
+              </div>
+            )}
 
             {/* Sender Name Quick Field */}
             <div>
