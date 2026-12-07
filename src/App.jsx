@@ -1,6 +1,5 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo, lazy, Suspense } from 'react';
 import io from 'socket.io-client';
-import { jsPDF } from 'jspdf';
 import { 
   Shield, Volume2, Bell, VolumeX, Clock, 
   X, Activity, Navigation, Edit2, Trash2, Plus, Mic, AlertTriangle, Square, 
@@ -13,13 +12,13 @@ import {
   MessageSquare, Star, HelpCircle, Heart,
   Coins, Fuel, Share2, QrCode
 } from 'lucide-react';
-import PhotoEditorModal from './components/PhotoEditorModal';
-import NotesModal from './features/notes/NotesModal';
-import ExpensesModal from './features/expenses/ExpensesModal';
-import WatcherModal from './features/watcher/WatcherModal';
 import ReminderAlertModal from './features/watcher/ReminderAlertModal';
-import ProfileModal from './features/profile/ProfileModal';
-import SeoRankModal from './features/seoRank/SeoRankModal';
+const PhotoEditorModal = lazy(() => import('./components/PhotoEditorModal'));
+const NotesModal = lazy(() => import('./features/notes/NotesModal'));
+const ExpensesModal = lazy(() => import('./features/expenses/ExpensesModal'));
+const WatcherModal = lazy(() => import('./features/watcher/WatcherModal'));
+const ProfileModal = lazy(() => import('./features/profile/ProfileModal'));
+const SeoRankModal = lazy(() => import('./features/seoRank/SeoRankModal'));
 const BACKEND_URL = (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' || /^192\.168\./.test(window.location.hostname) || /^10\./.test(window.location.hostname)))
   ? `http://${window.location.hostname}:5001`
   : "https://spct-avengers-backend.onrender.com";
@@ -73,10 +72,11 @@ const ShadowStartupAnimation = ({ onComplete }) => {
   }, [fadingOut, onComplete]);
 
   useEffect(() => {
-    // Total duration: 1.85 seconds, then smooth fade
+    try { sessionStorage.setItem('shadow_splash_seen', '1'); } catch {}
+    // Total duration: 0.9s, then smooth fade (tap anytime to skip)
     const timer = setTimeout(() => {
       handleFinish();
-    }, 1850);
+    }, 900);
     return () => clearTimeout(timer);
   }, [handleFinish]);
 
@@ -648,9 +648,12 @@ export default function App() {
   const [convertedDownloadInfo, setConvertedDownloadInfo] = useState(null);
   const toolsFileInputRef = useRef(null);
 
-  // Startup Intro Shadow Animation (Plays once on app start, smooth, zero-lag)
+  // Startup Intro Shadow Animation (Plays once per session, smooth, zero-lag)
   const [showStartupSplash, setShowStartupSplash] = useState(() => {
-    if (typeof window !== 'undefined' && window.location.search.includes('nosplash')) return false;
+    try {
+      if (typeof window !== 'undefined' && window.location.search.includes('nosplash')) return false;
+      if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('shadow_splash_seen') === '1') return false;
+    } catch {}
     return true;
   });
 
@@ -938,7 +941,8 @@ export default function App() {
 
       // 3. PDF Document
       if (cleanExt === 'pdf') {
-        const PDFConstructor = typeof jsPDF !== 'undefined' ? jsPDF : (window.jspdf?.jsPDF || window.jsPDF);
+        const jspdfMod = await import('jspdf').catch(() => null);
+        const PDFConstructor = jspdfMod?.jsPDF || window.jspdf?.jsPDF || window.jsPDF;
         if (PDFConstructor) {
           if (isImage) {
             try {
@@ -2150,39 +2154,31 @@ export default function App() {
 
       if (!remindersList || remindersList.length === 0) {
         setRemindersList(DEFAULT_REMINDERS);
-        setNextRemTimeStr('14:28');
-        setNextRemTitle('Daily Focus & Routine');
-        setNextCountdownStr('-00:00');
+        setNextRemTimeStr(prev => prev === '14:28' ? prev : '14:28');
+        setNextRemTitle(prev => prev === 'Daily Focus & Routine' ? prev : 'Daily Focus & Routine');
+        setNextCountdownStr(prev => prev === '-00:00' ? prev : '-00:00');
       } else if (nearestFutureDiffSec !== Infinity && nearestFutureDiffSec > 0) {
-        setNextRemTimeStr(upcomingTime);
-        setNextRemTitle(upcomingTitle);
+        setNextRemTimeStr(prev => prev === upcomingTime ? prev : upcomingTime);
+        setNextRemTitle(prev => prev === upcomingTitle ? prev : upcomingTitle);
         const remH = Math.floor(nearestFutureDiffSec / 3600);
         const remM = Math.floor((nearestFutureDiffSec % 3600) / 60);
         const remS = nearestFutureDiffSec % 60;
-        if (remH > 0) {
-          setNextCountdownStr(`-${remH}h ${remM}m`);
-        } else if (remM > 0) {
-          setNextCountdownStr(`-${remM}m`);
-        } else {
-          setNextCountdownStr(`-${remS}s`);
-        }
+        const nextStr = remH > 0 ? `-${remH}h ${remM}m` : remM > 0 ? `-${remM}m` : `-${remS}s`;
+        setNextCountdownStr(prev => prev === nextStr ? prev : nextStr);
       } else {
         // All active reminders for today have completed; continuously count down to tomorrow's first reminder
         const sortedByTime = [...(remindersList || [])].filter(r => r && r.time).sort((a, b) => a.time.localeCompare(b.time));
         const firstRemTomorrow = sortedByTime[0] || { time: '09:00', task: 'Morning Routine' };
-        setNextRemTimeStr(firstRemTomorrow.time);
-        setNextRemTitle(firstRemTomorrow.task);
+        setNextRemTimeStr(prev => prev === firstRemTomorrow.time ? prev : firstRemTomorrow.time);
+        setNextRemTitle(prev => prev === firstRemTomorrow.task ? prev : firstRemTomorrow.task);
         const [fh, fm] = (firstRemTomorrow.time || '09:00').split(':').map(Number);
         const secUntilMidnight = (24 * 3600) - currentTotalSec;
         const secAfterMidnight = fh * 3600 + fm * 60;
         const totalTomSec = secUntilMidnight + secAfterMidnight;
         const tomH = Math.floor(totalTomSec / 3600);
         const tomM = Math.floor((totalTomSec % 3600) / 60);
-        if (tomH > 0) {
-          setNextCountdownStr(`-${tomH}h ${tomM}m`);
-        } else {
-          setNextCountdownStr(`-${tomM}m`);
-        }
+        const nextTomStr = tomH > 0 ? `-${tomH}h ${tomM}m` : `-${tomM}m`;
+        setNextCountdownStr(prev => prev === nextTomStr ? prev : nextTomStr);
       }
 
       // 2. Trigger alert when a reminder time hits right now
@@ -2877,47 +2873,23 @@ export default function App() {
 
 
 
-    const totalSpent = expenseList.reduce((acc, curr) => acc + (parseFloat(curr?.amount) || 0), 0);
-  const remainingBudget = monthlyBudget - totalSpent;
-  const budgetSpentPct = Math.min(100, Math.round((totalSpent / (monthlyBudget || 1)) * 100));
+  // Reactive Month Expense Spend Computations (Memoized for 60/120fps mobile rendering)
+  const currentMonthSpent = useMemo(() => {
+    const currentMonthExpenses = (expenseList || []).filter(
+      item => item && item.type !== 'income' && isExpenseInMonth(item, selectedExpenseMonth)
+    );
+    return currentMonthExpenses.reduce((sum, i) => sum + (parseFloat(i.amount) || 0), 0);
+  }, [expenseList, selectedExpenseMonth]);
 
-  const filteredExpenses = expenseList.filter(exp => {
-    const matchesCategory = expenseCategoryFilter === 'All' || exp.category === expenseCategoryFilter;
-    const matchesSearch = !expenseSearchQuery.trim() || 
-      (exp.title && exp.title.toLowerCase().includes(expenseSearchQuery.toLowerCase())) ||
-      (exp.amount && exp.amount.toString().includes(expenseSearchQuery));
-    return matchesCategory && matchesSearch;
-  });
-
-  // Smart Sorting: Upcoming nearest future reminder ALWAYS kept at the top, triggered ones below
-  const sortedReminders = [...remindersList].sort((a, b) => {
-    // 1. Pending (not yet triggered) come first; Triggered (completed) go below
-    if (a.completed !== b.completed) return a.completed ? 1 : -1;
-    
-    const now = new Date();
-    const currentMin = now.getHours() * 60 + now.getMinutes();
-
-    const [hA, mA] = (a.time || '00:00').split(':').map(Number);
-    const [hB, mB] = (b.time || '00:00').split(':').map(Number);
-    const minA = hA * 60 + mA;
-    const minB = hB * 60 + mB;
-
-    if (!a.completed && !b.completed) {
-      // Both are pending today:
-      // The reminder coming up next (nearest future minute today) is ALWAYS kept at the top
-      const diffA = minA >= currentMin ? (minA - currentMin) : (minA - currentMin + 1440);
-      const diffB = minB >= currentMin ? (minB - currentMin) : (minB - currentMin + 1440);
-      return diffA - diffB;
-    } else {
-      // Both are triggered: chronological order
-      return minA - minB;
-    }
-  });
-
-  // Reactive Month Expense Spend Computations for Dashboard & Recommendations
-  const currentMonthExpenses = (expenseList || []).filter(item => item && item.type !== 'income' && isExpenseInMonth(item, selectedExpenseMonth));
-  const currentMonthSpent = currentMonthExpenses.reduce((sum, i) => sum + (parseFloat(i.amount) || 0), 0);
   const currentBudgetPct = monthlyBudget > 0 ? Math.min(Math.round((currentMonthSpent / monthlyBudget) * 100), 100) : 0;
+
+  const { pinnedNotesCount, dashboardDisplayNotes } = useMemo(() => {
+    const pinned = (notesList || []).filter(n => n && n.pinned);
+    return {
+      pinnedNotesCount: pinned.length,
+      dashboardDisplayNotes: pinned.length > 0 ? pinned : (notesList || []).slice(0, 3)
+    };
+  }, [notesList]);
 
   return (
     <div className="app-shell liquid-glass-shell nordic-shell">
@@ -3192,10 +3164,10 @@ export default function App() {
                     </div>
                   </div>
                   <span className="notepad-count-pill">
-                    {notesList.filter(n => n.pinned).length > 0 ? (
+                    {pinnedNotesCount > 0 ? (
                       <>
                         <Pin size={10} style={{ display: 'inline', marginRight: 2 }} />
-                        {notesList.filter(n => n.pinned).length} Pinned ({notesList.length} Notes)
+                        {pinnedNotesCount} Pinned ({notesList.length} Notes)
                       </>
                     ) : (
                       <>{notesList.length} Notes</>
@@ -3205,32 +3177,24 @@ export default function App() {
 
                 {/* Lined Content Preview - Displays ALL Pinned Notes */}
                 <div className="notepad-lines-container">
-                  {(() => {
-                    const pinnedNotes = (notesList || []).filter(n => n.pinned);
-                    const displayNotes = pinnedNotes.length > 0 ? pinnedNotes : (notesList || []).slice(0, 3);
-
-                    if (displayNotes.length === 0) {
-                      return (
-                        <div className="notepad-empty-lines">
-                          <p className="notepad-empty-line">✍️ Quick memo, checklist & thoughts...</p>
-                          <p className="notepad-empty-line">• Voice recordings & photo attachments</p>
-                          <p className="notepad-empty-line">• Instant Gmail & Cloud Sync</p>
-                        </div>
-                      );
-                    }
-
-                    return (
-                      <div className="notepad-notes-stack">
-                        {displayNotes.map((note, idx) => (
-                          <div 
-                            key={note.id || idx} 
-                            className="notepad-note-preview-item"
-                            style={{
-                              paddingBottom: idx < displayNotes.length - 1 ? '10px' : '4px',
-                              marginBottom: idx < displayNotes.length - 1 ? '10px' : '4px',
-                              borderBottom: idx < displayNotes.length - 1 ? '1px dashed rgba(180, 83, 9, 0.28)' : 'none'
-                            }}
-                          >
+                  {dashboardDisplayNotes.length === 0 ? (
+                    <div className="notepad-empty-lines">
+                      <p className="notepad-empty-line">✍️ Quick memo, checklist & thoughts...</p>
+                      <p className="notepad-empty-line">• Voice recordings & photo attachments</p>
+                      <p className="notepad-empty-line">• Instant Gmail & Cloud Sync</p>
+                    </div>
+                  ) : (
+                    <div className="notepad-notes-stack">
+                      {dashboardDisplayNotes.map((note, idx) => (
+                        <div 
+                          key={note.id || idx} 
+                          className="notepad-note-preview-item"
+                          style={{
+                            paddingBottom: idx < dashboardDisplayNotes.length - 1 ? '10px' : '4px',
+                            marginBottom: idx < dashboardDisplayNotes.length - 1 ? '10px' : '4px',
+                            borderBottom: idx < dashboardDisplayNotes.length - 1 ? '1px dashed rgba(180, 83, 9, 0.28)' : 'none'
+                          }}
+                        >
                             <div className="notepad-note-title-line">
                               <span className="notepad-pin-indicator">{note.pinned ? "📌" : "📝"}</span>
                               <span className="notepad-preview-title">{note.title || "Untitled Note"}</span>
@@ -3259,11 +3223,10 @@ export default function App() {
                                 📎 {note.attachments.length} attachment{note.attachments.length > 1 ? 's' : ''} saved
                               </span>
                             )}
-                          </div>
-                        ))}
-                      </div>
-                    );
-                  })()}
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 {/* Bottom Quick Action Strip */}
@@ -3848,80 +3811,100 @@ export default function App() {
       )}
 
       {/* Local SEO Ranking Report Studio Modal (Excel & PDF) */}
-      <SeoRankModal
-        isOpen={showSeoRankModal}
-        onClose={() => setShowSeoRankModal(false)}
-        backendUrl={BACKEND_URL}
-        socketRef={socketRef}
-      />
+      {showSeoRankModal && (
+        <Suspense fallback={null}>
+          <SeoRankModal
+            isOpen={showSeoRankModal}
+            onClose={() => setShowSeoRankModal(false)}
+            backendUrl={BACKEND_URL}
+            socketRef={socketRef}
+          />
+        </Suspense>
+      )}
 
       {/* Photo Studio / AI Object Eraser Modal */}
-      <PhotoEditorModal 
-        isOpen={showPhotoEditModal} 
-        onClose={() => {
-          setShowPhotoEditModal(false);
-          setPhotoStudioInitialImage(null);
-        }} 
-        initialImage={photoStudioInitialImage}
-      />
+      {showPhotoEditModal && (
+        <Suspense fallback={null}>
+          <PhotoEditorModal 
+            isOpen={showPhotoEditModal} 
+            onClose={() => {
+              setShowPhotoEditModal(false);
+              setPhotoStudioInitialImage(null);
+            }} 
+            initialImage={photoStudioInitialImage}
+          />
+        </Suspense>
+      )}
 
 
       {/* Google Keep Style Notes Modal */}
-      <NotesModal
-        isOpen={showNotesModal}
-        onClose={() => setShowNotesModal(false)}
-        userProfile={userProfile}
-        notesList={notesList}
-        setNotesList={setNotesList}
-        syncUserData={({ notes }) => syncNotesToCloud(notes)}
-        backendUrl={BACKEND_URL}
-        setActiveLightboxMedia={setActiveLightboxMedia}
-      />
+      {showNotesModal && (
+        <Suspense fallback={null}>
+          <NotesModal
+            isOpen={showNotesModal}
+            onClose={() => setShowNotesModal(false)}
+            userProfile={userProfile}
+            notesList={notesList}
+            setNotesList={setNotesList}
+            syncUserData={({ notes }) => syncNotesToCloud(notes)}
+            backendUrl={BACKEND_URL}
+            setActiveLightboxMedia={setActiveLightboxMedia}
+          />
+        </Suspense>
+      )}
 
       {/* Shadow Expense Manager Modal */}
-      <ExpensesModal
-        isOpen={showExpenseModal}
-        onClose={() => setShowExpenseModal(false)}
-        expenseList={expenseList}
-        setExpenseList={setExpenseList}
-        monthlyBudget={monthlyBudget}
-        setMonthlyBudget={setMonthlyBudget}
-        selectedExpenseMonth={selectedExpenseMonth}
-        setSelectedExpenseMonth={setSelectedExpenseMonth}
-        userProfile={userProfile}
-        socketRef={socketRef}
-        backendUrl={BACKEND_URL}
-        onTriggerTestAlert={triggerTestWatcherAlert}
-      />
+      {showExpenseModal && (
+        <Suspense fallback={null}>
+          <ExpensesModal
+            isOpen={showExpenseModal}
+            onClose={() => setShowExpenseModal(false)}
+            expenseList={expenseList}
+            setExpenseList={setExpenseList}
+            monthlyBudget={monthlyBudget}
+            setMonthlyBudget={setMonthlyBudget}
+            selectedExpenseMonth={selectedExpenseMonth}
+            setSelectedExpenseMonth={setSelectedExpenseMonth}
+            userProfile={userProfile}
+            socketRef={socketRef}
+            backendUrl={BACKEND_URL}
+            onTriggerTestAlert={triggerTestWatcherAlert}
+          />
+        </Suspense>
+      )}
 
       {/* Hidden Audio Element for Reminder Ringtone */}
       <audio
         ref={alarmAudioRef}
         id="shadowWatcherAlarmAudio"
         src="/reminder-alarm.mp3"
-        preload="auto"
+        preload="none"
         loop
         playsInline
         style={{ display: 'none' }}
       />
 
       {/* Permanent Watcher & Routines Modal */}
-      <WatcherModal
-        isOpen={showWatcherModal}
-        onClose={() => setShowWatcherModal(false)}
-        remindersList={remindersList}
-        setRemindersList={setRemindersList}
-        snoozeMinutes={snoozeMinutes}
-        setSnoozeMinutes={setSnoozeMinutes}
-        stopAlarmSound={stopAlarmSound}
-        setShowPermissionsModal={setShowPermissionsModal}
-        userProfile={userProfile}
-        socketRef={socketRef}
-        backendUrl={BACKEND_URL}
-        onTriggerTestAlert={triggerTestWatcherAlert}
-        onToggleCompleted={handleToggleReminderCompleted}
-        onResetToday={handleManualResetToday}
-      />
+      {showWatcherModal && (
+        <Suspense fallback={null}>
+          <WatcherModal
+            isOpen={showWatcherModal}
+            onClose={() => setShowWatcherModal(false)}
+            remindersList={remindersList}
+            setRemindersList={setRemindersList}
+            snoozeMinutes={snoozeMinutes}
+            setSnoozeMinutes={setSnoozeMinutes}
+            stopAlarmSound={stopAlarmSound}
+            setShowPermissionsModal={setShowPermissionsModal}
+            userProfile={userProfile}
+            socketRef={socketRef}
+            backendUrl={BACKEND_URL}
+            onTriggerTestAlert={triggerTestWatcherAlert}
+            onToggleCompleted={handleToggleReminderCompleted}
+            onResetToday={handleManualResetToday}
+          />
+        </Suspense>
+      )}
 
       {/* Full-Screen Watcher Reminder Alert Modal */}
       <ReminderAlertModal
@@ -4121,17 +4104,21 @@ export default function App() {
 
 
       {/* User Profile Modal */}
-      <ProfileModal
-        isOpen={showProfileModal}
-        onClose={() => setShowProfileModal(false)}
-        userProfile={userProfile}
-        setUserProfile={setUserProfile}
-        onOpenSeoRank={() => setShowSeoRankModal(true)}
-        onOpenExpenses={() => setShowExpenseModal(true)}
-        onOpenNotes={() => setShowNotesModal(true)}
-        onOpenPhotoStudio={() => setShowPhotoEditModal(true)}
-        onOpenAuth={() => { setAuthMode('login'); setShowAuthModal(true); }}
-      />
+      {showProfileModal && (
+        <Suspense fallback={null}>
+          <ProfileModal
+            isOpen={showProfileModal}
+            onClose={() => setShowProfileModal(false)}
+            userProfile={userProfile}
+            setUserProfile={setUserProfile}
+            onOpenSeoRank={() => setShowSeoRankModal(true)}
+            onOpenExpenses={() => setShowExpenseModal(true)}
+            onOpenNotes={() => setShowNotesModal(true)}
+            onOpenPhotoStudio={() => setShowPhotoEditModal(true)}
+            onOpenAuth={() => { setAuthMode('login'); setShowAuthModal(true); }}
+          />
+        </Suspense>
+      )}
 
       {/* Google Authentication & Account Modal (Log In / Sign Up) */}
       {/* Google Authentication & Account Modal (Log In / Sign Up) */}

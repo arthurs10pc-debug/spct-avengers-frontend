@@ -67,7 +67,12 @@ body {
 html, body, main, .app-main-content, .dashboard-main, .smooth-scroll, [data-scroll="true"], .modal-card, .notepad-lines-container, .tools-modal-scroll {
   -webkit-overflow-scrolling: touch !important;
   overscroll-behavior: contain !important;
-  scroll-behavior: smooth !important;
+}
+
+@media (min-width: 769px) {
+  html, body, main, .smooth-scroll, .notepad-lines-container, .tools-modal-scroll {
+    scroll-behavior: smooth;
+  }
 }
 
 /* Universal Tactile Micro-Interactions (Zero Latency Touch Response) */
@@ -87,7 +92,7 @@ a,
   touch-action: manipulation;
   user-select: none;
   -webkit-user-select: none;
-  transition: transform 0.16s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease !important;
+  transition: transform 0.14s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.14s ease !important;
 }
 
 /* Instantaneous Active Spring Press (Haptic feedback on every tap) */
@@ -3039,10 +3044,46 @@ a, .text-link, .hit-target {
     -webkit-transform: translateZ(0) !important;
   }
 
-  /* Lightweight backdrop on mobile saves massive GPU fill rate */
+  /* Disable expensive backdrop-filter blurs on mobile GPUs (replaces inline blur(28px-32px) too) */
+  .modal-overlay,
+  .nordic-header,
+  .liquid-glass-header,
+  .nordic-glance-banner,
+  .liquid-glass-glance-banner,
+  .nordic-icon-btn,
+  .liquid-glass-icon-btn,
+  .nordic-profile-pill,
+  .liquid-glass-profile-pill,
+  .nordic-logo-box,
+  .liquid-glass-logo-box,
+  .nordic-sync-btn,
+  .liquid-glass-sync-btn,
+  .notepad-tape-strip,
+  [style*="backdrop-filter"] {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
   .modal-overlay {
-    backdrop-filter: blur(10px) !important;
-    -webkit-backdrop-filter: blur(10px) !important;
+    background-color: rgba(5, 7, 12, 0.86) !important;
+    animation: none !important;
+  }
+
+  .liquid-glass-header,
+  .nordic-header {
+    background: rgba(11, 15, 25, 0.96) !important;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35) !important;
+  }
+
+  .liquid-glass-glance-banner,
+  .nordic-glance-banner {
+    background: rgba(20, 26, 40, 0.94) !important;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28) !important;
+  }
+
+  /* Native finger scroll physics on mobile (no forced CSS smooth-scroll fighting touch inertia) */
+  html, body, main, .liquid-glass-main, .notepad-lines-container, .tools-modal-scroll {
+    scroll-behavior: auto !important;
   }
 
   /* Solid glass fallback for cards avoids GPU texture readback lag */
@@ -3057,7 +3098,13 @@ a, .text-link, .hit-target {
   .liquid-glass-card {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
-    background: linear-gradient(145deg, rgba(22, 28, 42, 0.94) 0%, rgba(12, 16, 26, 0.96) 100%) !important;
+    background: linear-gradient(145deg, rgba(22, 28, 42, 0.95) 0%, rgba(12, 16, 26, 0.97) 100%) !important;
+    box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.22), 0 6px 16px rgba(0, 0, 0, 0.35) !important;
+  }
+
+  .ios-spiral-notepad {
+    will-change: auto !important;
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.55) !important;
   }
 
   /* Instagram Reels Mobile Responsiveness */
