@@ -530,7 +530,7 @@ export default function WhatsAppQuickModal({
                 type="tel"
                 value={targetPhone}
                 onChange={(e) => setTargetPhone(e.target.value)}
-                placeholder="WhatsApp Number (leave blank to send safely to YOUR own WhatsApp)"
+                placeholder="WhatsApp Number (leave blank for your own WhatsApp)"
                 style={{
                   width: '100%',
                   background: 'rgba(255,255,255,0.05)',
@@ -543,6 +543,9 @@ export default function WhatsAppQuickModal({
                   outline: 'none'
                 }}
               />
+              <div style={{ fontSize: '10.5px', color: '#94a3b8', lineHeight: 1.35 }}>
+                🔔 Leaving blank saves to your own WhatsApp (&quot;Message Yourself&quot;) <strong>and</strong> rings a Phone Push Alert at the exact time. For a WhatsApp ringtone itself, link a 2nd WhatsApp number &amp; type your main number above.
+              </div>
               <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '11.5px', color: '#cbd5e1', fontWeight: 700, cursor: 'pointer' }}>
                 <input type="checkbox" checked={alsoSaveNote} onChange={(e) => setAlsoSaveNote(e.target.checked)} />
                 <span>Also save to Keep Notes pad</span>
