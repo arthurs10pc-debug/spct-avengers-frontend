@@ -1,8 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-  X, Camera, Upload, FileText, List, Clock, Calendar, Send,
-  CheckCircle2, AlertCircle, Trash2, QrCode, Smartphone, RefreshCw,
-  LogOut, ShieldCheck, Repeat, Zap, Pin
+  X, FileText, List, Clock, Calendar, Send,
+  CheckCircle2, Trash2, RefreshCw, ShieldCheck, Repeat, UserCheck, Settings
 } from 'lucide-react';
 
 function formatScheduleTime(dateStr) {
@@ -27,8 +26,8 @@ function getDefaultManualDateTime() {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-export default function WhatsAppQuickModal({
-  mode, // 'schedule' | 'list' | 'qr' | null
+export default function TelegramQuickModal({
+  mode, // 'schedule' | 'list' | 'setup' | null
   onClose,
   onSwitchMode,
   draftPayload, // { type: 'camera' | 'upload' | 'text', mediaBase64, mediaMime, mediaName, text }
@@ -42,16 +41,24 @@ export default function WhatsAppQuickModal({
   const [scheduleType, setScheduleType] = useState('manual'); // 'every_min' | 'every_hour' | 'every_day' | 'manual'
   const [sendMode, setSendMode] = useState('once'); // 'once' | 'repeat'
   const [manualDateTime, setManualDateTime] = useState(getDefaultManualDateTime);
-  const [targetPhone, setTargetPhone] = useState('');
+  const [senderNameInput, setSenderNameInput] = useState('');
+  const [chatIdInput, setChatIdInput] = useState('1418347247');
+  const [customBotTokenInput, setCustomBotTokenInput] = useState('');
   const [alsoSaveNote, setAlsoSaveNote] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [feedback, setFeedback] = useState(null); // { type: 'success' | 'error', msg }
+  const [feedback, setFeedback] = useState(null);
 
-  // WhatsApp connection & schedule queue state
-  const [waStatus, setWaStatus] = useState({ status: 'disconnected', qrDataUrl: null, connectedPhone: null, connectedName: null, isConnected: false });
+  const [tgConfig, setTgConfig] = useState({
+    connected: false,
+    botName: '',
+    botUsername: '',
+    chatId: '1418347247',
+    senderName: '',
+    usingCustomToken: false
+  });
   const [schedules, setSchedules] = useState([]);
   const [loadingList, setLoadingList] = useState(false);
-  const [listSubTab, setListSubTab] = useState('whatsapp'); // 'whatsapp' | 'notes'
+  const [listSubTab, setListSubTab] = useState('telegram'); // 'telegram' | 'notes'
 
   useEffect(() => {
     if (draftPayload) {
@@ -63,21 +70,24 @@ export default function WhatsAppQuickModal({
     }
   }, [draftPayload]);
 
-  const fetchWaStatus = useCallback(async () => {
+  const fetchTgConfig = useCallback(async () => {
     try {
-      const res = await fetch(`${backendUrl}/api/whatsapp/status`);
+      const email = userProfile?.email || 'sataparahetkumar@gmail.com';
+      const res = await fetch(`${backendUrl}/api/telegram/config?email=${encodeURIComponent(email)}`);
       const data = await res.json();
       if (data && data.success) {
-        setWaStatus(data);
+        setTgConfig(data);
+        setSenderNameInput(data.senderName || data.botName || '');
+        setChatIdInput(data.chatId || '1418347247');
       }
     } catch {}
-  }, [backendUrl]);
+  }, [backendUrl, userProfile?.email]);
 
   const fetchSchedules = useCallback(async () => {
     setLoadingList(true);
     try {
       const email = userProfile?.email || 'sataparahetkumar@gmail.com';
-      const res = await fetch(`${backendUrl}/api/whatsapp/schedules?email=${encodeURIComponent(email)}`);
+      const res = await fetch(`${backendUrl}/api/telegram/schedules?email=${encodeURIComponent(email)}`);
       const data = await res.json();
       if (data && data.success && Array.isArray(data.items)) {
         setSchedules(data.items);
@@ -88,44 +98,46 @@ export default function WhatsAppQuickModal({
 
   useEffect(() => {
     if (!mode) return;
-    fetchWaStatus();
+    fetchTgConfig();
     if (mode === 'list') {
       fetchSchedules();
     }
-  }, [mode, fetchWaStatus, fetchSchedules]);
-
-  // Poll QR / connection status every 2.5s ONLY while QR screen is open
-  useEffect(() => {
-    if (mode !== 'qr') return;
-    const inv = setInterval(fetchWaStatus, 2500);
-    return () => clearInterval(inv);
-  }, [mode, fetchWaStatus]);
+  }, [mode, fetchTgConfig, fetchSchedules]);
 
   if (!mode) return null;
 
-  const handleStartQrConnect = async (forceNewQr = false) => {
+  const handleSaveSettings = async (e) => {
+    e.preventDefault();
+    setIsSubmitting(true);
+    setFeedback(null);
     try {
-      setWaStatus((prev) => ({ ...prev, status: 'connecting', lastError: null }));
-      const res = await fetch(`${backendUrl}/api/whatsapp/connect`, {
+      const email = userProfile?.email || 'sataparahetkumar@gmail.com';
+      const payload = {
+        email,
+        chatId: chatIdInput.trim() || '1418347247',
+        senderName: senderNameInput.trim()
+      };
+      if (customBotTokenInput.trim()) {
+        payload.customBotToken = customBotTokenInput.trim();
+      }
+      const res = await fetch(`${backendUrl}/api/telegram/config`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ forceNewQr })
+        body: JSON.stringify(payload)
       });
       const data = await res.json();
-      if (data && data.success) {
-        setWaStatus(data);
-      }
-    } catch (e) {
-      setFeedback({ type: 'error', msg: 'Could not reach backend server for QR.' });
+      if (!res.ok || !data.success) throw new Error(data.error || 'Could not save Telegram settings');
+      setTgConfig(data);
+      setCustomBotTokenInput('');
+      setFeedback({
+        type: 'success',
+        msg: `✅ Saved! Personal messages will arrive from "${data.senderName || data.botName || 'Telegram'}" (Chat ID: ${data.chatId}).`
+      });
+    } catch (err) {
+      setFeedback({ type: 'error', msg: err.message });
+    } finally {
+      setIsSubmitting(false);
     }
-  };
-
-  const handleLogoutWa = async () => {
-    try {
-      const res = await fetch(`${backendUrl}/api/whatsapp/logout`, { method: 'POST' });
-      const data = await res.json();
-      if (data && data.success) setWaStatus(data);
-    } catch {}
   };
 
   const handleScheduleSubmit = async (sendImmediately = false) => {
@@ -137,17 +149,12 @@ export default function WhatsAppQuickModal({
       return;
     }
 
-    if (!waStatus.isConnected) {
-      setFeedback({ type: 'error', msg: 'Link your WhatsApp once first (tap "Link WhatsApp QR" above)!' });
-      return;
-    }
-
     setIsSubmitting(true);
     setFeedback(null);
 
     try {
       const email = userProfile?.email || 'sataparahetkumar@gmail.com';
-      const res = await fetch(`${backendUrl}/api/whatsapp/schedule`, {
+      const res = await fetch(`${backendUrl}/api/telegram/schedule`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -157,7 +164,8 @@ export default function WhatsAppQuickModal({
           mediaBase64: draftPayload?.mediaBase64 || '',
           mediaMime: draftPayload?.mediaMime || '',
           mediaName: draftPayload?.mediaName || '',
-          targetPhone: targetPhone.trim(),
+          targetChatId: chatIdInput.trim() || tgConfig.chatId || '1418347247',
+          senderName: senderNameInput.trim() || tgConfig.senderName || '',
           scheduleType,
           sendMode: scheduleType === 'manual' ? 'once' : sendMode,
           manualRunAt: scheduleType === 'manual' ? new Date(manualDateTime).toISOString() : null,
@@ -167,13 +175,13 @@ export default function WhatsAppQuickModal({
 
       const data = await res.json();
       if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Failed to schedule WhatsApp message');
+        throw new Error(data.error || 'Failed to schedule Telegram message');
       }
 
       if (alsoSaveNote && onSaveToNotes) {
         onSaveToNotes({
           title: trimmedText ? trimmedText.slice(0, 42) : (draftPayload?.type === 'camera' ? '📷 Camera Snap' : '🖼️ Media Note'),
-          content: trimmedText || (draftPayload?.mediaName || 'Scheduled WhatsApp media'),
+          content: trimmedText || (draftPayload?.mediaName || 'Scheduled Telegram media'),
           mediaBase64: draftPayload?.mediaBase64 || '',
           mediaMime: draftPayload?.mediaMime || '',
           mediaName: draftPayload?.mediaName || ''
@@ -183,8 +191,8 @@ export default function WhatsAppQuickModal({
       setFeedback({
         type: 'success',
         msg: sendImmediately
-          ? '✅ Queued for immediate 1-time WhatsApp delivery!'
-          : `✅ Scheduled (${scheduleType.replace('_', ' ')}) — will arrive in WhatsApp at ${formatScheduleTime(data.item?.nextRunAt)}!`
+          ? '✅ Sent to your Telegram personal chat right now!'
+          : `✅ Scheduled! Your personal Telegram message will arrive at ${formatScheduleTime(data.item?.nextRunAt)}.`
       });
 
       setTimeout(() => {
@@ -200,10 +208,10 @@ export default function WhatsAppQuickModal({
 
   const handleSendNowItem = async (id) => {
     try {
-      const res = await fetch(`${backendUrl}/api/whatsapp/schedule/${id}/send-now`, { method: 'POST' });
+      const res = await fetch(`${backendUrl}/api/telegram/schedule/${id}/send-now`, { method: 'POST' });
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.error || 'Failed to send');
-      setFeedback({ type: 'success', msg: '✅ Sent to WhatsApp!' });
+      setFeedback({ type: 'success', msg: '✅ Personal message delivered to Telegram!' });
       fetchSchedules();
     } catch (e) {
       setFeedback({ type: 'error', msg: e.message });
@@ -212,7 +220,7 @@ export default function WhatsAppQuickModal({
 
   const handleDeleteItem = async (id) => {
     try {
-      await fetch(`${backendUrl}/api/whatsapp/schedule/${id}`, { method: 'DELETE' });
+      await fetch(`${backendUrl}/api/telegram/schedule/${id}`, { method: 'DELETE' });
       setSchedules((prev) => prev.filter((item) => item._id !== id));
     } catch {}
   };
@@ -268,43 +276,40 @@ export default function WhatsAppQuickModal({
                 width: '36px',
                 height: '36px',
                 borderRadius: '11px',
-                background: 'linear-gradient(135deg, #22c55e 0%, #16a34a 100%)',
+                background: 'linear-gradient(135deg, #38bdf8 0%, #0284c7 100%)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 color: '#ffffff'
               }}
             >
-              {mode === 'qr' ? <QrCode size={18} /> : mode === 'list' ? <List size={18} /> : <Clock size={18} />}
+              {mode === 'setup' ? <Settings size={18} /> : mode === 'list' ? <List size={18} /> : <Clock size={18} />}
             </div>
             <div>
               <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 900, color: '#ffffff' }}>
-                {mode === 'qr'
-                  ? 'WhatsApp Persistent Link (1-Time QR)'
+                {mode === 'setup'
+                  ? 'Telegram Sender Name & Settings'
                   : mode === 'list'
-                    ? 'Keep Notes & WhatsApp List'
-                    : 'Schedule WhatsApp Delivery'}
+                    ? 'Keep Notes & Telegram Queue'
+                    : 'Schedule Telegram Personal Message'}
               </h3>
-              <span style={{ fontSize: '11px', color: waStatus.isConnected ? '#4ade80' : '#fbbf24', fontWeight: 700 }}>
-                {waStatus.isConnected
-                  ? `🟢 Connected: +${waStatus.connectedPhone}`
-                  : '🟡 WhatsApp not linked yet'}
+              <span style={{ fontSize: '11px', color: tgConfig.connected ? '#38bdf8' : '#fbbf24', fontWeight: 700 }}>
+                {tgConfig.connected
+                  ? `✈️ Connected: ${tgConfig.botName || 'Telegram'} (@${tgConfig.botUsername})`
+                  : '✈️ Telegram Personal DM Ready'}
               </span>
             </div>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            {mode !== 'qr' && (
+            {mode !== 'setup' && (
               <button
                 type="button"
-                onClick={() => {
-                  onSwitchMode('qr');
-                  if (!waStatus.isConnected) handleStartQrConnect(false);
-                }}
+                onClick={() => onSwitchMode('setup')}
                 style={{
-                  background: waStatus.isConnected ? 'rgba(34, 197, 94, 0.16)' : 'rgba(245, 158, 11, 0.2)',
-                  border: `1px solid ${waStatus.isConnected ? 'rgba(34, 197, 94, 0.4)' : 'rgba(245, 158, 11, 0.45)'}`,
-                  color: waStatus.isConnected ? '#4ade80' : '#fbbf24',
+                  background: 'rgba(56, 189, 248, 0.16)',
+                  border: '1px solid rgba(56, 189, 248, 0.4)',
+                  color: '#38bdf8',
                   borderRadius: '10px',
                   padding: '6px 10px',
                   fontSize: '11px',
@@ -315,8 +320,8 @@ export default function WhatsAppQuickModal({
                   gap: '5px'
                 }}
               >
-                <QrCode size={13} />
-                <span>{waStatus.isConnected ? 'WA Linked' : 'Link QR'}</span>
+                <UserCheck size={13} />
+                <span>Sender Name</span>
               </button>
             )}
             <button
@@ -359,11 +364,10 @@ export default function WhatsAppQuickModal({
         )}
 
         {/* ===================================================
-            MODE 1: SCHEDULE PHOTO / VIDEO / TEXT -> WHATSAPP
+            MODE 1: SCHEDULE PHOTO / VIDEO / TEXT -> TELEGRAM DM
            =================================================== */}
         {mode === 'schedule' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-            {/* Media Preview if Camera or Upload */}
             {draftPayload?.mediaBase64 && (
               <div style={{ borderRadius: '14px', overflow: 'hidden', border: '1px solid rgba(255,255,255,0.14)', background: '#070a12', maxHeight: '220px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                 {draftPayload.mediaMime?.startsWith('video/') ? (
@@ -374,10 +378,9 @@ export default function WhatsAppQuickModal({
               </div>
             )}
 
-            {/* Text / Caption Box */}
             <div>
               <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 800, color: '#cbd5e1', marginBottom: '6px' }}>
-                {draftPayload?.mediaBase64 ? '✍️ Caption / Note Text for WhatsApp' : '✍️ Write Note / Message for WhatsApp'}
+                {draftPayload?.mediaBase64 ? '✍️ Caption / Message for Telegram' : '✍️ Write Personal Note / Message for Telegram'}
               </label>
               <textarea
                 rows={3}
@@ -399,10 +402,34 @@ export default function WhatsAppQuickModal({
               />
             </div>
 
+            {/* Sender Name Quick Field */}
+            <div>
+              <label style={{ display: 'block', fontSize: '11px', fontWeight: 800, color: '#38bdf8', marginBottom: '5px' }}>
+                👤 From Name (appears in Telegram message header)
+              </label>
+              <input
+                type="text"
+                value={senderNameInput}
+                onChange={(e) => setSenderNameInput(e.target.value)}
+                placeholder="Any name e.g. Personal Reminder, Shadow, Het..."
+                style={{
+                  width: '100%',
+                  background: 'rgba(255,255,255,0.05)',
+                  border: '1px solid rgba(56,189,248,0.3)',
+                  borderRadius: '10px',
+                  padding: '8px 12px',
+                  color: '#ffffff',
+                  fontSize: '12.5px',
+                  fontWeight: 700,
+                  outline: 'none'
+                }}
+              />
+            </div>
+
             {/* 4 Quick Schedule Choices: Every Min, Every Hour, Every Day, Manual */}
             <div>
               <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 800, color: '#fbbf24', marginBottom: '8px' }}>
-                ⏰ When should this arrive in WhatsApp?
+                ⏰ When should this arrive in Telegram?
               </label>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px', marginBottom: '8px' }}>
                 {[
@@ -433,7 +460,6 @@ export default function WhatsAppQuickModal({
                 })}
               </div>
 
-              {/* Manual Button (Niche / Bottom) */}
               <button
                 type="button"
                 onClick={() => setScheduleType('manual')}
@@ -481,7 +507,6 @@ export default function WhatsAppQuickModal({
               )}
             </div>
 
-            {/* Once vs Repeat Toggle (Default: Send Once!) */}
             {scheduleType !== 'manual' && (
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', background: 'rgba(255,255,255,0.04)', padding: '8px 10px', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.1)' }}>
                 <span style={{ fontSize: '11px', fontWeight: 800, color: '#94a3b8', flex: 1 }}>Delivery Mode:</span>
@@ -492,8 +517,8 @@ export default function WhatsAppQuickModal({
                     padding: '5px 10px',
                     borderRadius: '8px',
                     border: 'none',
-                    background: sendMode === 'once' ? '#22c55e' : 'rgba(255,255,255,0.08)',
-                    color: sendMode === 'once' ? '#052e16' : '#cbd5e1',
+                    background: sendMode === 'once' ? '#38bdf8' : 'rgba(255,255,255,0.08)',
+                    color: sendMode === 'once' ? '#082f49' : '#cbd5e1',
                     fontSize: '11px',
                     fontWeight: 900,
                     cursor: 'pointer'
@@ -524,35 +549,11 @@ export default function WhatsAppQuickModal({
               </div>
             )}
 
-            {/* Target WhatsApp + Save Note option */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '8px' }}>
-              <input
-                type="tel"
-                value={targetPhone}
-                onChange={(e) => setTargetPhone(e.target.value)}
-                placeholder="WhatsApp Number (leave blank for your own WhatsApp)"
-                style={{
-                  width: '100%',
-                  background: 'rgba(255,255,255,0.05)',
-                  border: '1px solid rgba(255,255,255,0.14)',
-                  borderRadius: '10px',
-                  padding: '9px 12px',
-                  color: '#ffffff',
-                  fontSize: '12px',
-                  fontWeight: 600,
-                  outline: 'none'
-                }}
-              />
-              <div style={{ fontSize: '10.5px', color: '#94a3b8', lineHeight: 1.35 }}>
-                🔔 Leaving blank saves to your own WhatsApp (&quot;Message Yourself&quot;) <strong>and</strong> rings a Phone Push Alert at the exact time. For a WhatsApp ringtone itself, link a 2nd WhatsApp number &amp; type your main number above.
-              </div>
-              <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '11.5px', color: '#cbd5e1', fontWeight: 700, cursor: 'pointer' }}>
-                <input type="checkbox" checked={alsoSaveNote} onChange={(e) => setAlsoSaveNote(e.target.checked)} />
-                <span>Also save to Keep Notes pad</span>
-              </label>
-            </div>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '11.5px', color: '#cbd5e1', fontWeight: 700, cursor: 'pointer' }}>
+              <input type="checkbox" checked={alsoSaveNote} onChange={(e) => setAlsoSaveNote(e.target.checked)} />
+              <span>Also save to Keep Notes pad</span>
+            </label>
 
-            {/* Submit Buttons */}
             <div style={{ display: 'flex', gap: '8px', marginTop: '4px' }}>
               <button
                 type="button"
@@ -560,7 +561,7 @@ export default function WhatsAppQuickModal({
                 onClick={() => handleScheduleSubmit(false)}
                 style={{
                   flex: 1,
-                  background: 'linear-gradient(135deg, #22c55e 0%, #16a34a 100%)',
+                  background: 'linear-gradient(135deg, #38bdf8 0%, #0284c7 100%)',
                   color: '#ffffff',
                   border: 'none',
                   borderRadius: '12px',
@@ -575,13 +576,13 @@ export default function WhatsAppQuickModal({
                 }}
               >
                 <Clock size={15} />
-                <span>{isSubmitting ? 'Saving...' : 'Schedule WhatsApp (1x)'}</span>
+                <span>{isSubmitting ? 'Saving...' : 'Schedule Telegram (1x)'}</span>
               </button>
               <button
                 type="button"
                 disabled={isSubmitting}
                 onClick={() => handleScheduleSubmit(true)}
-                title="Send once to WhatsApp right now"
+                title="Send once to Telegram personal chat right now"
                 style={{
                   background: 'rgba(245, 158, 11, 0.2)',
                   color: '#fbbf24',
@@ -604,27 +605,27 @@ export default function WhatsAppQuickModal({
         )}
 
         {/* ===================================================
-            MODE 2: LIST VIEW (WhatsApp Scheduled + Keep Notes)
+            MODE 2: LIST VIEW (Telegram Scheduled + Keep Notes)
            =================================================== */}
         {mode === 'list' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
             <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
               <button
                 type="button"
-                onClick={() => setListSubTab('whatsapp')}
+                onClick={() => setListSubTab('telegram')}
                 style={{
                   flex: 1,
                   padding: '8px',
                   borderRadius: '10px',
                   border: 'none',
-                  background: listSubTab === 'whatsapp' ? '#22c55e' : 'rgba(255,255,255,0.08)',
-                  color: listSubTab === 'whatsapp' ? '#052e16' : '#cbd5e1',
+                  background: listSubTab === 'telegram' ? '#38bdf8' : 'rgba(255,255,255,0.08)',
+                  color: listSubTab === 'telegram' ? '#082f49' : '#cbd5e1',
                   fontSize: '12px',
                   fontWeight: 900,
                   cursor: 'pointer'
                 }}
               >
-                WhatsApp Queue ({schedules.length})
+                Telegram Queue ({schedules.length})
               </button>
               <button
                 type="button"
@@ -660,13 +661,13 @@ export default function WhatsAppQuickModal({
               </button>
             </div>
 
-            {listSubTab === 'whatsapp' ? (
+            {listSubTab === 'telegram' ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '55vh', overflowY: 'auto' }}>
                 {loadingList ? (
                   <div style={{ textAlign: 'center', padding: '24px', color: '#94a3b8', fontSize: '12.5px' }}>Loading schedules...</div>
                 ) : schedules.length === 0 ? (
                   <div style={{ textAlign: 'center', padding: '28px 16px', color: '#94a3b8', fontSize: '12.5px', background: 'rgba(255,255,255,0.03)', borderRadius: '14px' }}>
-                    No scheduled WhatsApp items yet. Tap <strong>Camera</strong>, <strong>Upload</strong>, or <strong>Text</strong> on Keep Notes!
+                    No scheduled Telegram messages yet. Tap <strong>Camera</strong>, <strong>Upload</strong>, or <strong>Text</strong> on Keep Notes!
                   </div>
                 ) : (
                   schedules.map((item) => (
@@ -689,7 +690,7 @@ export default function WhatsAppQuickModal({
                           <img src={item.mediaBase64} alt="" style={{ width: '48px', height: '48px', borderRadius: '10px', objectFit: 'cover', flexShrink: 0 }} />
                         )
                       ) : (
-                        <div style={{ width: '48px', height: '48px', borderRadius: '10px', background: 'rgba(245,158,11,0.16)', color: '#fbbf24', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                        <div style={{ width: '48px', height: '48px', borderRadius: '10px', background: 'rgba(56,189,248,0.16)', color: '#38bdf8', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                           <FileText size={20} />
                         </div>
                       )}
@@ -710,7 +711,7 @@ export default function WhatsAppQuickModal({
                               color: item.status === 'sent' ? '#4ade80' : item.status === 'failed' ? '#f87171' : '#fbbf24'
                             }}
                           >
-                            {item.status === 'sent' ? `✅ Sent` : item.status === 'failed' ? '⚠️ Failed' : `⏳ ${formatScheduleTime(item.nextRunAt)}`}
+                            {item.status === 'sent' ? '✅ Sent' : item.status === 'failed' ? '⚠️ Failed' : `⏳ ${formatScheduleTime(item.nextRunAt)}`}
                           </span>
                         </div>
                         {item.lastError && (
@@ -727,8 +728,8 @@ export default function WhatsAppQuickModal({
                             padding: '6px 8px',
                             borderRadius: '8px',
                             border: 'none',
-                            background: 'rgba(34,197,94,0.2)',
-                            color: '#4ade80',
+                            background: 'rgba(56,189,248,0.2)',
+                            color: '#38bdf8',
                             cursor: 'pointer'
                           }}
                         >
@@ -805,85 +806,111 @@ export default function WhatsAppQuickModal({
         )}
 
         {/* ===================================================
-            MODE 3: ONE-TIME PERSISTENT QR LINK SCREEN
+            MODE 3: TELEGRAM SENDER NAME & BOT SETTINGS
            =================================================== */}
-        {mode === 'qr' && (
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '14px', textAlign: 'center' }}>
-            <div style={{ width: '100%', padding: '10px 12px', borderRadius: '12px', background: 'rgba(34,197,94,0.12)', border: '1px solid rgba(34,197,94,0.3)', fontSize: '11.5px', color: '#bbf7d0', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px', textAlign: 'left' }}>
-              <ShieldCheck size={18} style={{ color: '#4ade80', flexShrink: 0 }} />
+        {mode === 'setup' && (
+          <form onSubmit={handleSaveSettings} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <div style={{ padding: '10px 12px', borderRadius: '12px', background: 'rgba(56,189,248,0.12)', border: '1px solid rgba(56,189,248,0.3)', fontSize: '11.5px', color: '#bae6fd', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <ShieldCheck size={18} style={{ color: '#38bdf8', flexShrink: 0 }} />
               <span>
-                <strong>Safe &amp; Persistent Session:</strong> Credentials are encrypted with AES-256 and saved in MongoDB, so you do <strong>NOT</strong> need to re-scan the QR code after server restarts.
+                <strong>100% Safe Official Telegram DM:</strong> Zero QR scans, zero &quot;Ubuntu&quot; Linked Devices. Your phone rings with a real Telegram personal message notification!
               </span>
             </div>
 
-            {waStatus.isConnected ? (
-              <div style={{ padding: '20px', borderRadius: '16px', background: 'rgba(34,197,94,0.12)', border: '1px solid rgba(34,197,94,0.35)', width: '100%' }}>
-                <CheckCircle2 size={42} style={{ color: '#4ade80', margin: '0 auto 8px auto' }} />
-                <div style={{ fontSize: '16px', fontWeight: 900, color: '#ffffff' }}>WhatsApp Linked &amp; Ready!</div>
-                <div style={{ fontSize: '13px', color: '#86efac', marginTop: '4px', fontWeight: 700 }}>
-                  +{waStatus.connectedPhone} ({waStatus.connectedName || 'Your WhatsApp'})
-                </div>
-                <button
-                  type="button"
-                  onClick={handleLogoutWa}
-                  style={{
-                    marginTop: '14px',
-                    padding: '8px 14px',
-                    borderRadius: '10px',
-                    border: '1px solid rgba(239,68,68,0.4)',
-                    background: 'rgba(239,68,68,0.15)',
-                    color: '#fca5a5',
-                    fontSize: '12px',
-                    fontWeight: 800,
-                    cursor: 'pointer',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '6px'
-                  }}
-                >
-                  <LogOut size={13} />
-                  <span>Unlink / Switch WhatsApp</span>
-                </button>
-              </div>
-            ) : waStatus.qrDataUrl ? (
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px' }}>
-                <div style={{ padding: '12px', background: '#ffffff', borderRadius: '18px' }}>
-                  <img src={waStatus.qrDataUrl} alt="WhatsApp Link QR" style={{ width: '230px', height: '230px', display: 'block' }} />
-                </div>
-                <div style={{ fontSize: '12px', color: '#cbd5e1', fontWeight: 700, maxWidth: '340px' }}>
-                  Open <strong>WhatsApp</strong> on your phone → <strong>Linked Devices</strong> → <strong>Link a Device</strong> → Scan this QR code once.
-                </div>
-              </div>
-            ) : (
-              <div style={{ padding: '20px', width: '100%' }}>
-                <Smartphone size={36} style={{ color: '#fbbf24', margin: '0 auto 10px auto' }} />
-                <div style={{ fontSize: '13px', color: '#cbd5e1', fontWeight: 700, marginBottom: '12px' }}>
-                  {waStatus.status === 'connecting'
-                    ? 'Connecting to WhatsApp & generating QR code...'
-                    : 'Tap below to generate a 1-time QR code to connect your WhatsApp.'}
-                </div>
-                {waStatus.lastError && (
-                  <div style={{ fontSize: '11.5px', color: '#fca5a5', marginBottom: '10px' }}>{waStatus.lastError}</div>
-                )}
-                <button
-                  type="button"
-                  onClick={() => handleStartQrConnect(false)}
-                  style={{
-                    padding: '11px 20px',
-                    borderRadius: '12px',
-                    border: 'none',
-                    background: 'linear-gradient(135deg, #22c55e 0%, #16a34a 100%)',
-                    color: '#ffffff',
-                    fontSize: '13px',
-                    fontWeight: 900,
-                    cursor: 'pointer'
-                  }}
-                >
-                  Generate WhatsApp QR Code
-                </button>
+            {tgConfig.connected && (
+              <div style={{ padding: '10px 12px', borderRadius: '12px', background: 'rgba(34,197,94,0.12)', border: '1px solid rgba(34,197,94,0.3)', display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', color: '#86efac', fontWeight: 800 }}>
+                <CheckCircle2 size={16} style={{ color: '#4ade80' }} />
+                <span>Active Sender: {tgConfig.botName || 'Bot'} (@{tgConfig.botUsername})</span>
               </div>
             )}
-          </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 800, color: '#cbd5e1', marginBottom: '5px' }}>
+                👤 Sender Display Name (Changes Telegram Chat Contact Name!)
+              </label>
+              <input
+                type="text"
+                value={senderNameInput}
+                onChange={(e) => setSenderNameInput(e.target.value)}
+                placeholder="e.g. Het Personal, Reminder, Office..."
+                style={{
+                  width: '100%',
+                  background: 'rgba(255,255,255,0.06)',
+                  border: '1px solid rgba(255,255,255,0.18)',
+                  borderRadius: '10px',
+                  padding: '9px 12px',
+                  color: '#ffffff',
+                  fontSize: '13px',
+                  fontWeight: 700,
+                  outline: 'none'
+                }}
+              />
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 800, color: '#cbd5e1', marginBottom: '5px' }}>
+                🆔 Your Telegram Chat ID
+              </label>
+              <input
+                type="text"
+                value={chatIdInput}
+                onChange={(e) => setChatIdInput(e.target.value)}
+                placeholder="1418347247"
+                style={{
+                  width: '100%',
+                  background: 'rgba(255,255,255,0.06)',
+                  border: '1px solid rgba(255,255,255,0.18)',
+                  borderRadius: '10px',
+                  padding: '9px 12px',
+                  color: '#ffffff',
+                  fontSize: '13px',
+                  fontWeight: 700,
+                  outline: 'none'
+                }}
+              />
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 800, color: '#cbd5e1', marginBottom: '5px' }}>
+                🤖 Optional: Custom @BotFather Token (if you want a custom @username too)
+              </label>
+              <input
+                type="password"
+                value={customBotTokenInput}
+                onChange={(e) => setCustomBotTokenInput(e.target.value)}
+                placeholder={tgConfig.usingCustomToken ? 'Custom token saved (leave blank to keep)' : 'Leave blank to use default bot'}
+                style={{
+                  width: '100%',
+                  background: 'rgba(255,255,255,0.06)',
+                  border: '1px solid rgba(255,255,255,0.18)',
+                  borderRadius: '10px',
+                  padding: '9px 12px',
+                  color: '#ffffff',
+                  fontSize: '12.5px',
+                  fontWeight: 600,
+                  outline: 'none'
+                }}
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              style={{
+                width: '100%',
+                padding: '11px 16px',
+                borderRadius: '12px',
+                border: 'none',
+                background: 'linear-gradient(135deg, #38bdf8 0%, #0284c7 100%)',
+                color: '#ffffff',
+                fontSize: '13px',
+                fontWeight: 900,
+                cursor: isSubmitting ? 'wait' : 'pointer'
+              }}
+            >
+              {isSubmitting ? 'Saving...' : 'Save Telegram Name & Settings'}
+            </button>
+          </form>
         )}
       </div>
     </div>

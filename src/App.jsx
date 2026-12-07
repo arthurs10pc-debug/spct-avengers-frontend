@@ -19,7 +19,7 @@ const ExpensesModal = lazy(() => import('./features/expenses/ExpensesModal'));
 const WatcherModal = lazy(() => import('./features/watcher/WatcherModal'));
 const ProfileModal = lazy(() => import('./features/profile/ProfileModal'));
 const SeoRankModal = lazy(() => import('./features/seoRank/SeoRankModal'));
-const WhatsAppQuickModal = lazy(() => import('./features/notes/WhatsAppQuickModal'));
+const TelegramQuickModal = lazy(() => import('./features/notes/TelegramQuickModal'));
 const BACKEND_URL = (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' || /^192\.168\./.test(window.location.hostname) || /^10\./.test(window.location.hostname)))
   ? `http://${window.location.hostname}:5001`
   : "https://spct-avengers-backend.onrender.com";
@@ -632,25 +632,26 @@ export default function App() {
   const [isAuthLoading, setIsAuthLoading] = useState(false);
   const [directEmailInput, setDirectEmailInput] = useState('');
 
-  // Keep Notes 2x2 Quick Pad & Persistent WhatsApp Scheduler State
-  const [waQuickMode, setWaQuickMode] = useState(null); // 'schedule' | 'list' | 'qr' | null
-  const [waDraftPayload, setWaDraftPayload] = useState(null);
-  const [waLinkedPhone, setWaLinkedPhone] = useState(null);
-  const waCameraInputRef = useRef(null);
-  const waGalleryInputRef = useRef(null);
+  // Keep Notes 2x2 Quick Pad & Telegram Personal Message Scheduler State
+  const [tgQuickMode, setTgQuickMode] = useState(null); // 'schedule' | 'list' | 'setup' | null
+  const [tgDraftPayload, setTgDraftPayload] = useState(null);
+  const [tgSenderLabel, setTgSenderLabel] = useState(null);
+  const tgCameraInputRef = useRef(null);
+  const tgGalleryInputRef = useRef(null);
 
   useEffect(() => {
-    fetch(`${BACKEND_URL}/api/whatsapp/status`)
+    const email = userProfile?.email || 'sataparahetkumar@gmail.com';
+    fetch(`${BACKEND_URL}/api/telegram/config?email=${encodeURIComponent(email)}`)
       .then((r) => r.json())
       .then((d) => {
-        if (d && d.isConnected && d.connectedPhone) {
-          setWaLinkedPhone(d.connectedPhone);
+        if (d && d.connected) {
+          setTgSenderLabel(d.senderName || d.botName || 'Telegram');
         } else {
-          setWaLinkedPhone(null);
+          setTgSenderLabel(null);
         }
       })
       .catch(() => {});
-  }, [waQuickMode]);
+  }, [tgQuickMode, userProfile?.email]);
 
   const handleKeepQuickMediaSelect = useCallback(async (file, sourceType) => {
     if (!file) return;
@@ -689,19 +690,19 @@ export default function App() {
           };
           img.src = url;
         });
-        setWaDraftPayload({
+        setTgDraftPayload({
           type: sourceType,
           mediaBase64: dataUrl,
           mediaMime: 'image/jpeg',
           mediaName: file.name || `photo_${Date.now()}.jpg`,
           text: ''
         });
-        setWaQuickMode('schedule');
+        setTgQuickMode('schedule');
         return;
       }
 
       if (file.size > 12 * 1024 * 1024) {
-        alert('Video/file too large. Please keep under 12 MB for WhatsApp.');
+        alert('Video/file too large. Please keep under 12 MB for Telegram.');
         return;
       }
 
@@ -712,14 +713,14 @@ export default function App() {
         reader.readAsDataURL(file);
       });
 
-      setWaDraftPayload({
+      setTgDraftPayload({
         type: sourceType,
         mediaBase64: dataUrl,
         mediaMime: mime,
         mediaName: file.name || `media_${Date.now()}`,
         text: ''
       });
-      setWaQuickMode('schedule');
+      setTgQuickMode('schedule');
     } catch (err) {
       alert('Could not process media: ' + err.message);
     }
@@ -3262,13 +3263,13 @@ export default function App() {
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        setWaQuickMode('qr');
+                        setTgQuickMode('setup');
                       }}
-                      title="Link WhatsApp once via QR (Persistent Session)"
+                      title="Set Telegram Sender Name & Chat Settings"
                       style={{
-                        background: waLinkedPhone ? '#dcfce7' : '#fef3c7',
-                        border: `1px solid ${waLinkedPhone ? '#22c55e' : '#f59e0b'}`,
-                        color: waLinkedPhone ? '#166534' : '#92400e',
+                        background: tgSenderLabel ? '#e0f2fe' : '#fef3c7',
+                        border: `1px solid ${tgSenderLabel ? '#0284c7' : '#f59e0b'}`,
+                        color: tgSenderLabel ? '#075985' : '#92400e',
                         padding: '3px 8px',
                         borderRadius: '12px',
                         fontSize: '10px',
@@ -3279,8 +3280,8 @@ export default function App() {
                         gap: '4px'
                       }}
                     >
-                      <QrCode size={10} />
-                      <span>{waLinkedPhone ? 'WA Linked' : 'Link WA'}</span>
+                      <Send size={10} />
+                      <span>{tgSenderLabel ? `TG: ${tgSenderLabel.slice(0, 12)}` : 'TG Name'}</span>
                     </button>
                     <span className="notepad-count-pill">
                       {pinnedNotesCount > 0 ? (
@@ -3297,7 +3298,7 @@ export default function App() {
 
                 {/* Hidden Native Camera & Gallery Inputs */}
                 <input
-                  ref={waCameraInputRef}
+                  ref={tgCameraInputRef}
                   type="file"
                   accept="image/*,video/*"
                   capture="environment"
@@ -3310,7 +3311,7 @@ export default function App() {
                   }}
                 />
                 <input
-                  ref={waGalleryInputRef}
+                  ref={tgGalleryInputRef}
                   type="file"
                   accept="image/*,video/*"
                   style={{ display: 'none' }}
@@ -3331,8 +3332,8 @@ export default function App() {
                   <button
                     type="button"
                     className="keep-circle-action"
-                    onClick={() => waCameraInputRef.current?.click()}
-                    title="Open Camera & Schedule Photo to WhatsApp"
+                    onClick={() => tgCameraInputRef.current?.click()}
+                    title="Open Camera & Schedule Photo to Telegram"
                   >
                     <span className="keep-circle-orb camera-orb">
                       <Camera size={22} />
@@ -3345,10 +3346,10 @@ export default function App() {
                     type="button"
                     className="keep-circle-action"
                     onClick={() => {
-                      setWaDraftPayload({ type: 'text', mediaBase64: '', mediaMime: '', mediaName: '', text: '' });
-                      setWaQuickMode('schedule');
+                      setTgDraftPayload({ type: 'text', mediaBase64: '', mediaMime: '', mediaName: '', text: '' });
+                      setTgQuickMode('schedule');
                     }}
-                    title="Write Text Note & Schedule WhatsApp"
+                    title="Write Text Note & Schedule Telegram"
                   >
                     <span className="keep-circle-orb text-orb">
                       <FileText size={22} />
@@ -3360,7 +3361,7 @@ export default function App() {
                   <button
                     type="button"
                     className="keep-circle-action"
-                    onClick={() => waGalleryInputRef.current?.click()}
+                    onClick={() => tgGalleryInputRef.current?.click()}
                     title="Upload Image or Video from Gallery"
                   >
                     <span className="keep-circle-orb upload-orb">
@@ -3373,8 +3374,8 @@ export default function App() {
                   <button
                     type="button"
                     className="keep-circle-action"
-                    onClick={() => setWaQuickMode('list')}
-                    title="Open List View (Scheduled WhatsApp & Notes)"
+                    onClick={() => setTgQuickMode('list')}
+                    title="Open List View (Scheduled Telegram & Notes)"
                   >
                     <span className="keep-circle-orb list-orb">
                       <List size={22} />
@@ -4061,14 +4062,14 @@ export default function App() {
         </Suspense>
       )}
 
-      {/* Keep Notes 2x2 Quick Schedule / List / WhatsApp QR Modal */}
-      {waQuickMode && (
+      {/* Keep Notes 2x2 Quick Schedule / List / Telegram Sender Settings Modal */}
+      {tgQuickMode && (
         <Suspense fallback={null}>
-          <WhatsAppQuickModal
-            mode={waQuickMode}
-            onClose={() => { setWaQuickMode(null); setWaDraftPayload(null); }}
-            onSwitchMode={(m) => setWaQuickMode(m)}
-            draftPayload={waDraftPayload}
+          <TelegramQuickModal
+            mode={tgQuickMode}
+            onClose={() => { setTgQuickMode(null); setTgDraftPayload(null); }}
+            onSwitchMode={(m) => setTgQuickMode(m)}
+            draftPayload={tgDraftPayload}
             backendUrl={BACKEND_URL}
             userProfile={userProfile}
             notesList={notesList}
