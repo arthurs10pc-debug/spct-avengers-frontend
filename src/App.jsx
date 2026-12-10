@@ -21,6 +21,7 @@ const ProfileModal = lazy(() => import('./features/profile/ProfileModal'));
 const SeoRankModal = lazy(() => import('./features/seoRank/SeoRankModal'));
 const TelegramQuickModal = lazy(() => import('./features/notes/TelegramQuickModal'));
 const LiveCameraModal = lazy(() => import('./features/notes/LiveCameraModal'));
+const JpgRenamerModal = lazy(() => import('./features/jpgRenamer/JpgRenamerModal'));
 const BACKEND_URL = (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' || /^192\.168\./.test(window.location.hostname) || /^10\./.test(window.location.hostname)))
   ? `http://${window.location.hostname}:5001`
   : "https://spct-avengers-backend.onrender.com";
@@ -647,6 +648,11 @@ export default function App() {
   });
   const tgCameraInputRef = useRef(null);
   const tgGalleryInputRef = useRef(null);
+
+  // Instant JPG Renamer Modal State (5th Special Feature Card under the 4-Square Grid)
+  const [showJpgRenamerModal, setShowJpgRenamerModal] = useState(false);
+  const [jpgRenamerInitial, setJpgRenamerInitial] = useState(null);
+  const [isJpgCardDragOver, setIsJpgCardDragOver] = useState(false);
 
   useEffect(() => {
     const email = userProfile?.email || 'sataparahetkumar@gmail.com';
@@ -3250,6 +3256,62 @@ export default function App() {
                 </div>
               </div>
 
+              {/* Tile 5 (Special Full-Width Card Below the 4 Squares): Instant JPG Renamer & Converter */}
+              <div
+                className="liquid-glass-card nordic-card touch-btn jpg-renamer-wide-card"
+                onClick={() => setShowJpgRenamerModal(true)}
+                onDragOver={(e) => { e.preventDefault(); setIsJpgCardDragOver(true); }}
+                onDragLeave={() => setIsJpgCardDragOver(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setIsJpgCardDragOver(false);
+                  if (e.dataTransfer?.files && e.dataTransfer.files.length > 0) {
+                    setJpgRenamerInitial({ file: e.dataTransfer.files[0] });
+                    setShowJpgRenamerModal(true);
+                    return;
+                  }
+                  const html = e.dataTransfer?.getData('text/html') || '';
+                  const imgMatch = html.match(/<img[^>]+src=["']([^"']+)["']/i);
+                  const url = (imgMatch && imgMatch[1]?.replace(/&amp;/g, '&')) ||
+                    e.dataTransfer?.getData('text/uri-list')?.split('\n').find(s => s.trim() && !s.startsWith('#')) ||
+                    e.dataTransfer?.getData('text/plain')?.trim();
+                  if (url && (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:image/'))) {
+                    setJpgRenamerInitial({ url });
+                  }
+                  setShowJpgRenamerModal(true);
+                }}
+                title="Drop any Google/Online photo here to rename & download in .JPG"
+                style={{
+                  gridColumn: '1 / -1',
+                  borderColor: isJpgCardDragOver ? '#fbbf24' : 'rgba(245, 158, 11, 0.45)',
+                  background: isJpgCardDragOver ? 'rgba(245, 158, 11, 0.14)' : undefined
+                }}
+              >
+                <div className="liquid-glass-card-top nordic-card-top">
+                  <div className="liquid-glass-icon-orb nordic-card-icon-wrap amber-glow" style={{ background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.28) 0%, rgba(217, 119, 6, 0.15) 100%)', color: '#fbbf24' }}>
+                    <Download size={22} />
+                  </div>
+                  <span className="liquid-glass-badge nordic-card-badge highlight" style={{ backgroundColor: '#f59e0b', color: '#0b0f19', fontWeight: '900' }}>
+                    GOOGLE DROP → .JPG
+                  </span>
+                </div>
+                <div className="liquid-glass-card-body nordic-card-body">
+                  <span className="liquid-glass-card-title nordic-card-title">Instant JPG Renamer</span>
+                  <span className="liquid-glass-card-stat nordic-card-stat" style={{ color: '#fbbf24', fontSize: '15px' }}>
+                    Drag &amp; Drop → Type Name → .JPG
+                  </span>
+                  <p className="liquid-glass-card-desc nordic-card-desc desktop-only">
+                    Drop any photo directly from Google or your PC, type your own custom filename, and download instantly in .JPG format.
+                  </p>
+                </div>
+                <div className="liquid-glass-card-footer nordic-card-footer desktop-only">
+                  <button type="button" className="liquid-glass-card-btn nordic-card-btn primary" style={{ background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)', color: '#0b0f19', fontWeight: '900' }}>
+                    Open JPG Renamer ➔
+                  </button>
+                </div>
+              </div>
+
             </div>
 
             {/* iOS Spiral Sticky Notepad (Keep Notes) */}
@@ -4059,6 +4121,19 @@ export default function App() {
             onClose={() => setShowSeoRankModal(false)}
             backendUrl={BACKEND_URL}
             socketRef={socketRef}
+          />
+        </Suspense>
+      )}
+
+      {/* Instant JPG Renamer & Converter Modal */}
+      {showJpgRenamerModal && (
+        <Suspense fallback={null}>
+          <JpgRenamerModal
+            isOpen={showJpgRenamerModal}
+            onClose={() => { setShowJpgRenamerModal(false); setJpgRenamerInitial(null); }}
+            backendUrl={BACKEND_URL}
+            initialPayload={jpgRenamerInitial}
+            onClearInitial={() => setJpgRenamerInitial(null)}
           />
         </Suspense>
       )}

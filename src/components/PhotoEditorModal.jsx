@@ -277,6 +277,7 @@ function applyLocalDodgeBurn(ctx, cx, cy, radius, isBurn = false) {
 export default function PhotoEditorModal({ isOpen, onClose, initialImage }) {
   const [imageFile, setImageFile] = useState(null);
   const [imageName, setImageName] = useState('photo');
+  const [customExportName, setCustomExportName] = useState('');
 
   useEffect(() => {
     if (initialImage) {
@@ -284,6 +285,7 @@ export default function PhotoEditorModal({ isOpen, onClose, initialImage }) {
       img.onload = () => {
         setImageFile(img);
         setImageName('dropped_photo');
+        setCustomExportName('');
       };
       img.src = initialImage;
     }
@@ -1200,8 +1202,13 @@ export default function PhotoEditorModal({ isOpen, onClose, initialImage }) {
     const isJpg = format === 'jpg';
     const mime = isJpg ? 'image/jpeg' : 'image/png';
     const ext = isJpg ? 'jpg' : 'png';
+    const typedCustom = customExportName
+      .trim()
+      .replace(/\.(jpe?g|png|webp|avif|gif)$/i, '')
+      .replace(/[\\/:*?"<>|]/g, '_')
+      .trim();
     const cleanName = imageName.replace(/\.[^/.]+$/, "");
-    const filename = `${cleanName}_edited.${ext}`;
+    const filename = typedCustom ? `${typedCustom}.${ext}` : `${cleanName}_edited.${ext}`;
 
     // For JPG export, render on a crisp white background to prevent transparent alpha from turning black
     let exportCanvas = canvas;
@@ -1624,6 +1631,33 @@ export default function PhotoEditorModal({ isOpen, onClose, initialImage }) {
                 >
                   <RefreshCw size={16} />
                 </button>
+
+                {/* Empty Custom Filename Input Line (Downloads with typed name in JPG) */}
+                <input
+                  type="text"
+                  value={customExportName}
+                  onChange={(e) => setCustomExportName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleDirectDownload(downloadFormat);
+                    }
+                  }}
+                  placeholder={`Type name (.${downloadFormat})...`}
+                  title="Leave blank for default name, or type custom filename to download"
+                  style={{
+                    width: '155px',
+                    height: '34px',
+                    padding: '0 10px',
+                    borderRadius: '9999px',
+                    backgroundColor: 'rgba(255, 255, 255, 0.10)',
+                    border: '1px solid rgba(251, 191, 36, 0.45)',
+                    color: '#ffffff',
+                    fontSize: '11.5px',
+                    fontWeight: '800',
+                    outline: 'none'
+                  }}
+                />
 
                 {/* Format Selector: JPG (Default) / PNG */}
                 <div style={{ display: 'flex', alignItems: 'center', backgroundColor: 'rgba(255, 255, 255, 0.08)', padding: '2px', borderRadius: '9999px', border: '1px solid rgba(255, 255, 255, 0.20)', boxShadow: 'inset 0 1px 1px rgba(255,255,255,0.25)' }}>

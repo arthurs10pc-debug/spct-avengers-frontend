@@ -3258,6 +3258,14 @@ a, .text-link, .hit-target {
   justify-content: space-between;
 }
 
+.four-square-grid .jpg-renamer-wide-card {
+  grid-column: 1 / -1 !important;
+  height: auto !important;
+  min-height: 148px !important;
+  max-height: none !important;
+  aspect-ratio: auto !important;
+}
+
 /* Realistic iOS Spiral Sticky Notepad */
 .ios-spiral-notepad {
   position: relative;
